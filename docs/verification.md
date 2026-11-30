@@ -8,22 +8,24 @@
 - 가입의 지역 코드는 공개 법정동 전체자료에서 추출한 시·군·구 269개와 일치합니다. 의성군 코드는 `47730`입니다.
 - 웹과 API는 `docs/api.md`의 요청·응답 및 `{code,message}` 오류 형식을 사용합니다.
 - 실제 비밀값, 로컬 DB, 빌드 산출물은 `.gitignore` 대상입니다. 커밋 전 staged 파일을 다시 확인합니다.
-- 기존 원격 `main`은 새 저장소의 초기 커밋뿐입니다. 병합 전 최신 `main`과 CI를 확인합니다.
+- K-ROAD 저장소, Sites 프로젝트, D1 및 배포 설정은 읽기 확인 외에 변경하지 않았습니다. 돌아봄은 별도 Sites 프로젝트와 D1을 사용합니다.
+- PR #2 병합 전 원격 `main`의 커밋, 충돌 없음, CI 통과를 확인했습니다.
 
 ## 2차: 빈 데이터베이스와 실행
 
-- Node.js 24, Java 21, Windows PowerShell에서 루트 `node --run setup`, `check`, `test`, `build`를 실행했습니다. 마지막 `test`: 4개 통과, Maven `BUILD SUCCESS`. `build`: `BUILD SUCCESS`.
+- Node.js 24, Java 21, Windows PowerShell에서 루트 `node --run setup`, `check`, `test`, `build`를 실행했습니다. Spring 테스트 4개와 Sites Worker 통합 테스트 1개가 통과했고 jar 및 Worker 빌드가 성공했습니다.
 - 독립된 빈 H2 테스트 DB로 서버를 시작하고 실제 HTTP 요청을 보냈습니다. `/api/health`, 지역 269개, 회원가입, 정류장 조회, 10:00 진료의 왕복 `08:10→09:00 / 11:30→12:20`, 16:00 진료의 귀가편 없음, 기록 2건을 확인했습니다.
 - 같은 멱등성 키로 재시도했을 때 저장 ID가 같고 기록이 중복되지 않았습니다. 같은 키로 다른 입력은 HTTP 409였습니다.
 - 비로그인 기록 조회 HTTP 401, CSRF 없는 저장 HTTP 403, 로그아웃 후 기록 조회 HTTP 401을 확인했습니다.
 - 앞선 화면 시험에서는 브라우저로 가입·계산·기록을 눌러 확인했고 390×844 모바일 뷰에서 주요 조작이 잘리지 않았습니다. 이후 지역 목록을 공식 자료로 교체했으며 최종 HTTP 시험으로 269개와 의성군 가입을 다시 확인했습니다.
+- Worker 테스트는 빈 SQLite DB에 D1 마이그레이션을 적용하고 동일한 화면·API 계약으로 가입, 왕복·귀가편 없음, 기록, 재시도 무중복, CSRF·비로그인·다른 계정 기록 차단을 확인했습니다.
 
 ## 검증 범위
 
-자동 테스트와 로컬 브라우저, 로컬 실제 HTTP 호출을 수행했습니다. 교통기관의 실시간 API, 실제 버스 탑승, 운영 사이트, 실기기 검증은 수행하지 않았습니다. 공개 시각표에 운행 요일·휴일이 없어서 결과 화면에 운행사 확인 안내를 표시합니다.
+자동 테스트, 로컬 브라우저·HTTP, 운영 HTTPS의 비로그인 브라우저·HTTP 검증을 수행했습니다. 운영 화면에서 경상북도→의성군 선택을 확인했고, `/` 200, `/api/health` 정상, 지역 269개, 비로그인 `/api/plans` 401을 확인했습니다. 운영 D1의 `accounts`, `sessions`, `plan_requests` 테이블 존재와 각 0건을 확인했습니다. 운영 DB에 테스트 계정을 남기지 않기 위해 운영 가입·저장 요청은 실행하지 않았습니다. 실제 버스 탑승·실기기 검증도 수행하지 않았습니다. 공개 시각표에 운행 요일·휴일이 없어서 결과 화면에 운행사 확인 안내를 표시합니다.
 
 ## GitHub와 배포
 
-- 새 비공개 저장소: `https://github.com/ozin1234/dora-bom`; PR #1: `https://github.com/ozin1234/dora-bom/pull/1`.
-- PR GitHub Actions는 Ubuntu에서 Node 24·Java 21로 검사·테스트·jar 빌드 및 Docker 이미지 빌드를 통과했습니다. 로컬 Docker 엔진 파이프에는 이 작업 환경에서 접근할 수 없었으므로 컨테이너 빌드는 CI에서 검증했습니다.
-- 운영 배포와 공개 HTTPS 접속은 아직 수행하지 않았습니다. 새 호스팅 계정과 별도 PostgreSQL이 필요합니다. 설정 순서는 `docs/deployment.md`에 있습니다.
+- 비공개 GitHub 저장소: `https://github.com/ozin1234/dora-bom`; PR #1과 #2 병합. `main` 커밋 `ce74af642f46f4116cd927922e3d21b14383dba4`의 Actions 검사·테스트·jar 및 Docker 빌드 성공.
+- 돌아봄 Sites 프로젝트 ID `appgprj_6b0d795817d88191a4ebee76c8f02d8a`, 소스 커밋 `9cdb5b5a1a9f403b8571eea2ec92e3a20e0dd388`, 배포 버전 `appgprj_6b0d795817d88191a4ebee76c8f02d8a~appgver_ffb525238bc48191a5871578851ca685`. 배포 상태 `succeeded`.
+- 운영 주소: `https://dora-bom.hydroai4.chatgpt.site`. 사용자 요청에 따라 공개 접근으로 변경했습니다. K-ROAD 운영 주소·DB·권한은 변경하지 않았습니다.
