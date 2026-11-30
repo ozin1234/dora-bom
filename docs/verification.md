@@ -24,4 +24,6 @@
 
 ## GitHub와 배포
 
-PR, CI, 병합 및 운영 배포 결과는 해당 작업이 끝나면 기록합니다.
+- 새 비공개 저장소: `https://github.com/ozin1234/dora-bom`; PR #1: `https://github.com/ozin1234/dora-bom/pull/1`.
+- PR GitHub Actions는 Ubuntu에서 Node 24·Java 21로 검사·테스트·jar 빌드 및 Docker 이미지 빌드를 통과했습니다. 로컬 Docker 엔진 파이프에는 이 작업 환경에서 접근할 수 없었으므로 컨테이너 빌드는 CI에서 검증했습니다.
+- 운영 배포와 공개 HTTPS 접속은 아직 수행하지 않았습니다. 새 호스팅 계정과 별도 PostgreSQL이 필요합니다. 설정 순서는 `docs/deployment.md`에 있습니다.
