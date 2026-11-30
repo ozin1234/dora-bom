@@ -1,0 +1,33 @@
+import {spawnSync} from 'node:child_process';
+import {readFileSync, existsSync} from 'node:fs';
+import {resolve} from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const apiDir = resolve(root, 'services/api');
+process.env.MAVEN_USER_HOME ||= resolve(root, '.tools/maven');
+process.env.MAVEN_OPTS = [process.env.MAVEN_OPTS || '', `-Dmaven.repo.local=${resolve(root, '.tools/maven/repository').replaceAll('\\', '/')}`].join(' ').trim();
+const command = process.argv[2];
+const allowed = new Set(['setup', 'dev', 'check', 'test', 'build']);
+if (!allowed.has(command)) { console.error('Unknown command'); process.exit(2); }
+
+if (existsSync(resolve(root, '.env'))) {
+  for (const line of readFileSync(resolve(root, '.env'), 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (match && !process.env[match[1]]) process.env[match[1]] = match[2];
+  }
+}
+
+const run = (file, args, cwd = root) => {
+  // Only repository-defined commands and arguments reach the Windows batch wrapper.
+  const child = spawnSync(file, args, {cwd, stdio: 'inherit', shell: process.platform === 'win32' && file.endsWith('.cmd'), env: process.env});
+  if (child.error) { console.error(child.error.message); process.exit(1); }
+  if (child.status !== 0) process.exit(child.status ?? 1);
+};
+const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
+if (command === 'check') {
+  run(process.execPath, ['--check', 'apps/web/app.js']);
+  run(wrapper, ['-q', 'validate'], apiDir);
+} else if (command === 'setup') run(wrapper, ['-q', 'dependency:go-offline'], apiDir);
+else if (command === 'dev') run(wrapper, ['spring-boot:run'], apiDir);
+else if (command === 'test') run(wrapper, ['test'], apiDir);
+else if (command === 'build') run(wrapper, ['-DskipTests', 'package'], apiDir);

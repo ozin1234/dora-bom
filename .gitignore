@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.tools/
+data/
+**/target/
+**/node_modules/
+**/dist/
+*.log
+*.zip
+*.jar
+*.db
+*.mv.db
+*.trace.db
+uploads/
+.idea/
+.vscode/

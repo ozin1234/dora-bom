@@ -1,0 +1,79 @@
+package kr.dorabom.api;
+
+import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+class ApiController {
+    private final AccountService accounts;
+    private final PlanService plans;
+
+    ApiController(AccountService accounts, PlanService plans) {
+        this.accounts = accounts;
+        this.plans = plans;
+    }
+
+    @GetMapping("/health") Map<String, String> health() { return Map.of("status", "ok"); }
+    @GetMapping("/regions") List<Map<String, Object>> regions() { return accounts.regions(); }
+
+    @PostMapping("/auth/signup")
+    Map<String, Object> signup(@Valid @RequestBody SignupInput input, HttpServletRequest request) {
+        return accounts.signup(input.username(), input.password(), input.regionCode(), request);
+    }
+
+    @PostMapping("/auth/login")
+    Map<String, Object> login(@Valid @RequestBody LoginInput input, HttpServletRequest request) {
+        return accounts.login(input.username(), input.password(), request);
+    }
+
+    @GetMapping("/auth/me") Map<String, Object> me(HttpServletRequest request) { return accounts.me(request); }
+
+    @PostMapping("/auth/logout")
+    Map<String, String> logout(HttpServletRequest request) {
+        accounts.verifyCsrf(request);
+        request.getSession(false).invalidate();
+        return Map.of("status", "logged_out");
+    }
+
+    @GetMapping("/stops")
+    List<Map<String, Object>> stops(HttpServletRequest request) {
+        long id = accounts.accountId(request);
+        return plans.stops(accounts.regionCode(id));
+    }
+
+    @PostMapping("/plans")
+    PlanResult create(@Valid @RequestBody PlanInput input, HttpServletRequest request) {
+        accounts.verifyCsrf(request);
+        return plans.create(accounts.accountId(request), input);
+    }
+
+    @GetMapping("/plans")
+    List<Map<String, Object>> history(HttpServletRequest request) {
+        return plans.history(accounts.accountId(request));
+    }
+
+    @GetMapping("/plans/{id}")
+    PlanResult get(@PathVariable long id, HttpServletRequest request) {
+        return plans.get(accounts.accountId(request), id);
+    }
+}
+
+record SignupInput(@NotBlank @Pattern(regexp = "[a-zA-Z0-9_]{3,30}") String username,
+                   @NotBlank @Size(min = 8, max = 72) String password,
+                   @NotBlank String regionCode) {}
+record LoginInput(@NotBlank String username, @NotBlank String password) {}

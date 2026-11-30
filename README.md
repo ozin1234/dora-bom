@@ -1,0 +1,54 @@
+# 돌아봄 (Dora Bom)
+
+진료 예약 시각에 맞춰 **가는 버스와 돌아오는 버스를 함께 확인**하는 개인 과제용 웹 서비스입니다. 가입할 때 시·군·구를 선택합니다. 현재 실제 공개 시각표로 입력한 구간은 **경상북도 의성군 비안 행복버스** 일부이며, 그 외 지역은 시간표 준비 중이라고 표시합니다.
+
+> 이 서비스의 결과는 진료 예약·버스 운행 확정이 아닙니다. 의성군 공개 페이지에 운행 요일과 휴일 정보가 명시되지 않아, 이동 전 운행사 확인이 필요합니다.
+
+## 새 노트북에서 시작하기 (Windows PowerShell)
+
+1. Git, [Node.js 24](https://nodejs.org/), [Eclipse Temurin JDK 21](https://adoptium.net/installation)을 설치합니다. `git --version`, `node --version`, `java -version`으로 확인합니다.
+2. `git clone https://github.com/ozin1234/dora-bom.git` 후 `cd dora-bom`을 실행합니다. 저장소가 비공개이므로 GitHub 접근 권한이 필요합니다.
+3. 필요하면 `.env.example`을 `.env`로 복사하고 로컬 DB 접속 값을 넣습니다. 기본 H2 파일 DB는 설정 없이 동작합니다.
+4. `node --run setup`으로 Maven과 의존성을 준비합니다. Maven은 `.tools/`에 자동 다운로드되며 Git에 포함되지 않습니다.
+5. `node --run dev`로 실행하고 [http://localhost:8080](http://localhost:8080)을 엽니다.
+
+루트 명령: `node --run check`, `node --run test`, `node --run build`. 빌드 결과는 `services/api/target/api-0.0.1-SNAPSHOT.jar`이며 웹 소스는 `apps/web/`에서 빌드에 포함됩니다. 실행 중 파일 DB는 `services/api/data/`에 만들어지고 Git에서 제외됩니다.
+
+## 바로 확인할 입력
+
+1. 가입 화면에서 **경상북도 → 의성군**을 선택하고 아이디·비밀번호를 입력합니다.
+2. 출발 `사천(옥연1리)`, 하차 `안계터미널`, 예약 `2026-12-01 10:00`, 진료 60분, 정류장↔병원 이동 여유 각 15분을 입력합니다.
+3. 예상 결과는 **가는 버스 08:10→09:00, 돌아오는 버스 11:30→12:20**입니다. 16:00 예약으로 바꾸면 진료 뒤 귀가 버스가 없다고 표시됩니다.
+4. 결과는 최근 확인 기록에 저장됩니다. 같은 요청을 네트워크 오류로 재시도해도 중복 저장되지 않습니다.
+
+안계터미널에서 실제 의료기관까지의 도보 시간은 사용자 입력이며, 해당 기관의 진료 시간·예약 여부는 별도로 확인해야 합니다.
+
+## 구성
+
+- `apps/web/`: 사용자 화면, CSS, 브라우저 요청 처리
+- `services/api/`: Spring Boot 4.2.0 / Java 21 / Maven API, 인증, 일정 계산, 데이터 접근
+- `db/migrations/`: Flyway 스키마, 지역 목록, 의성군 공개 시각표 예시
+- `scripts/`: 루트 명령
+- `docs/`: 문제 정의, API 계약, 데이터 출처, 검증 기록
+- `.github/workflows/`: PR 검사·테스트·빌드
+
+## 환경변수
+
+| 이름 | 용도 | 로컬 필수 | 호스팅 필수 |
+|---|---|---:|---:|
+| `PORT` | 서버 포트 | 아니요 | 호스트에 따라 |
+| `DB_URL` | JDBC 주소 | 아니요 | 예 |
+| `DB_USER` | DB 사용자 | 아니요 | 예 |
+| `DB_PASSWORD` | DB 비밀번호 | 아니요 | 예 |
+
+로컬 기본값은 파일 기반 H2입니다. 호스팅에는 영구 PostgreSQL을 연결하고 위 값을 호스트의 비밀변수로 설정합니다. `.env`는 로컬 개발에서만 `scripts/run.mjs`가 읽습니다. 과거 프로젝트 키는 사용하지 않습니다.
+
+## 환경 구분
+
+| 환경 | 주소 | 데이터 |
+|---|---|---|
+| 로컬 | http://localhost:8080 | `services/api/data/` H2 파일 |
+| 미리보기 | 아직 없음 | 별도 DB 필요 |
+| 운영 | 아직 없음 | 별도 PostgreSQL 필요 |
+
+소스와 배포 산출물은 분리되어 있습니다. 운영 배포나 GitHub PR 상태는 [검증 기록](docs/verification.md)에 따로 기록합니다.

@@ -1,0 +1,13 @@
+{
+  "name": "dora-bom",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "setup": "node scripts/run.mjs setup",
+    "dev": "node scripts/run.mjs dev",
+    "check": "node scripts/run.mjs check",
+    "test": "node scripts/run.mjs test",
+    "build": "node scripts/run.mjs build"
+  }
+}

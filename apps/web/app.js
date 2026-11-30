@@ -1,0 +1,171 @@
+const $ = id => document.getElementById(id);
+let regions = [];
+let profile = null;
+let mode = 'signup';
+let pendingKey = null;
+
+async function api(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json', ...(profile?.csrfToken ? {'X-CSRF-Token': profile.csrfToken} : {})},
+    ...options
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(body.message || '요청을 처리하지 못했습니다. 다시 시도해 주세요.'), {code: body.code, status: response.status});
+  return body;
+}
+
+function notice(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+
+function setBusy(button, busy, normal) {
+  button.disabled = busy;
+  button.textContent = busy ? '확인하고 있어요…' : normal;
+}
+
+function option(value, label) {
+  const item = document.createElement('option');
+  item.value = value;
+  item.textContent = label;
+  return item;
+}
+
+function setMode(next) {
+  mode = next;
+  $('signupTab').classList.toggle('active', next === 'signup');
+  $('loginTab').classList.toggle('active', next === 'login');
+  $('regionFields').hidden = next !== 'signup';
+  $('province').required = next === 'signup';
+  $('district').required = next === 'signup';
+  $('authSubmit').textContent = next === 'signup' ? '지역 선택하고 시작하기' : '로그인하기';
+  $('password').autocomplete = next === 'signup' ? 'new-password' : 'current-password';
+  notice('');
+}
+
+function fillProvinces() {
+  const names = [...new Set(regions.map(r => r.province))];
+  $('province').replaceChildren(option('', '선택해 주세요'), ...names.map(n => option(n, n)));
+}
+
+function fillDistricts() {
+  const province = $('province').value;
+  const items = regions.filter(r => r.province === province);
+  $('district').replaceChildren(option('', '시·군·구 선택'), ...items.map(r => option(r.code, r.district)));
+  $('district').disabled = !province;
+}
+
+async function showPlanner() {
+  $('authSection').hidden = true;
+  $('plannerSection').hidden = false;
+  $('regionTitle').textContent = `${profile.province} ${profile.district}`;
+  const stops = await api('/stops');
+  $('noData').hidden = stops.length > 0;
+  $('plannerFormWrap').hidden = stops.length === 0;
+  $('origin').replaceChildren(...stops.map(s => option(s.id, s.name)));
+  $('target').replaceChildren(...stops.map(s => option(s.id, s.name)));
+  const destination = stops.find(s => s.name.includes('안계터미널'));
+  if (destination) $('target').value = String(destination.id);
+  const start = stops.find(s => s.name.includes('사천'));
+  if (start) $('origin').value = String(start.id);
+  const tomorrow = new Date(Date.now() + 86400000);
+  tomorrow.setHours(10, 0, 0, 0);
+  const local = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('appointment').value = local;
+  await loadHistory();
+}
+
+function time(value) { return value?.slice(0, 5) || ''; }
+
+function renderResult(plan) {
+  const el = $('result');
+  el.hidden = false;
+  el.className = `result ${plan.status === 'ROUND_TRIP' ? '' : 'bad'}`;
+  el.replaceChildren();
+  const heading = document.createElement('h3');
+  heading.textContent = ({ROUND_TRIP: '왕복 시간표 후보가 있어요', NO_OUTBOUND: '진료 전에 도착할 버스가 없어요',
+    NO_RETURN: '진료 후 돌아올 버스가 없어요', DATA_UNAVAILABLE: '확인된 시간표가 없어요'})[plan.status] || '조회 결과';
+  const body = document.createElement('p');
+  body.textContent = plan.message;
+  el.append(heading, body);
+  if (plan.outbound || plan.returnTrip) {
+    const grid = document.createElement('div');
+    grid.className = 'trip-grid';
+    for (const [label, trip] of [['갈 때', plan.outbound], ['돌아올 때', plan.returnTrip]]) {
+      const box = document.createElement('div');
+      box.className = 'trip';
+      const title = document.createElement('strong'); title.textContent = label;
+      const detail = document.createElement('span'); detail.textContent = trip ? `${time(trip.departure)} → ${time(trip.arrival)}` : '가능한 버스 없음';
+      box.append(title, detail); grid.append(box);
+    }
+    el.append(grid);
+  }
+  const caution = document.createElement('span');
+  caution.className = 'warning';
+  caution.textContent = '운행 요일·휴일·변경 여부가 확인되지 않았습니다. 이동 전 운행사에 반드시 확인해 주세요.';
+  el.append(caution);
+  if (plan.status !== 'DATA_UNAVAILABLE') {
+    const source = document.createElement('p'); source.className = 'source';
+    const link = document.createElement('a'); link.href = plan.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '의성군 공식 시간표 확인 ↗';
+    source.append('자료 출처: ', link); el.append(source);
+  }
+  el.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+async function loadHistory() {
+  const items = await api('/plans');
+  const list = $('historyList');
+  list.replaceChildren();
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = '아직 확인한 일정이 없습니다.'; list.append(empty); return; }
+  for (const item of items) {
+    const row = document.createElement('div'); row.className = 'history-item';
+    const description = document.createElement('div');
+    const title = document.createElement('strong'); title.textContent = `${item.origin} → ${item.target}`;
+    const small = document.createElement('small'); small.textContent = `${String(item.appointmentAt).replace('T', ' ').slice(0, 16)} · ${item.status === 'ROUND_TRIP' ? '왕복 후보' : '다른 일정 필요'}`;
+    description.append(title, small);
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = '결과 보기';
+    button.addEventListener('click', async () => { try { renderResult(await api(`/plans/${item.id}`)); } catch (e) { notice(e.message); } });
+    row.append(description, button); list.append(row);
+  }
+}
+
+async function startup() {
+  $('signupTab').addEventListener('click', () => setMode('signup'));
+  $('loginTab').addEventListener('click', () => setMode('login'));
+  $('province').addEventListener('change', fillDistricts);
+  $('authForm').addEventListener('submit', async event => {
+    event.preventDefault(); notice('');
+    const button = $('authSubmit'); const normal = button.textContent; setBusy(button, true, normal);
+    try {
+      const input = {username: $('username').value.trim(), password: $('password').value};
+      if (mode === 'signup') input.regionCode = $('district').value;
+      profile = await api(`/auth/${mode}`, {method: 'POST', body: JSON.stringify(input)});
+      await showPlanner();
+    } catch (e) { notice(e.message); }
+    finally { setBusy(button, false, normal); }
+  });
+  $('planForm').addEventListener('submit', async event => {
+    event.preventDefault(); notice('');
+    const button = $('planSubmit'); setBusy(button, true, '왕복 일정 확인하기 →');
+    if (!pendingKey) pendingKey = crypto.randomUUID();
+    try {
+      const plan = await api('/plans', {method: 'POST', body: JSON.stringify({
+        originStopId: Number($('origin').value), targetStopId: Number($('target').value),
+        appointmentAt: $('appointment').value, visitMinutes: Number($('visitMinutes').value),
+        walkMinutes: Number($('walkMinutes').value), idempotencyKey: pendingKey
+      })});
+      pendingKey = null;
+      renderResult(plan); await loadHistory();
+    } catch (e) { notice(e.message); if (e.code === 'IDEMPOTENCY_CONFLICT') pendingKey = null; }
+    finally { setBusy(button, false, '왕복 일정 확인하기 →'); }
+  });
+  for (const field of ['origin', 'target', 'appointment', 'visitMinutes', 'walkMinutes']) $(field).addEventListener('change', () => { pendingKey = null; });
+  $('refreshHistory').addEventListener('click', () => loadHistory().catch(e => notice(e.message)));
+  $('logout').addEventListener('click', async () => { try { await api('/auth/logout', {method: 'POST'}); profile = null; $('plannerSection').hidden = true; $('authSection').hidden = false; $('result').hidden = true; notice(''); } catch(e) { notice(e.message); } });
+  try {
+    regions = await api('/regions'); fillProvinces();
+    try { profile = await api('/auth/me'); await showPlanner(); } catch (e) { if (e.status !== 401) notice(e.message); }
+  } catch (e) { notice(`지역 목록을 불러오지 못했습니다. 새로고침해 주세요. ${e.message}`); }
+}
+startup();
