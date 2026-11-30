@@ -52,7 +52,7 @@ Sites용 Worker 산출물은 `node --run build` 때 `dist/server/index.js`에 �
 |---|---|---|
 | 로컬 | http://localhost:8080 | `services/api/data/` H2 파일 |
 | 미리보기 | 아직 없음 | 별도 DB 필요 |
-| 운영 | 배포 검증 후 기록 | 돌아봄 전용 Sites D1 |
+| 운영 | https://dora-bom.hydroai4.chatgpt.site | 돌아봄 전용 Sites D1 |
 
 소스와 배포 산출물은 분리되어 있습니다. 운영 배포나 GitHub PR 상태는 [검증 기록](docs/verification.md)에 따로 기록합니다.
 
