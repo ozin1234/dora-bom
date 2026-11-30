@@ -14,6 +14,8 @@
 
 루트 명령: `node --run check`, `node --run test`, `node --run build`. 빌드 결과는 `services/api/target/api-0.0.1-SNAPSHOT.jar`이며 웹 소스는 `apps/web/`에서 빌드에 포함됩니다. 실행 중 파일 DB는 `services/api/data/`에 만들어지고 Git에서 제외됩니다.
 
+Sites용 Worker 산출물은 `node --run build` 때 `dist/server/index.js`에 별도로 만들어집니다. D1 스키마를 수정할 때만 pnpm 11.25.0으로 `pnpm install --frozen-lockfile` 후 `pnpm exec drizzle-kit generate`를 실행해 `drizzle/`의 새 마이그레이션을 커밋합니다.
+
 ## 바로 확인할 입력
 
 1. 가입 화면에서 **경상북도 → 의성군**을 선택하고 아이디·비밀번호를 입력합니다.
@@ -26,7 +28,8 @@
 ## 구성
 
 - `apps/web/`: 사용자 화면, CSS, 브라우저 요청 처리
-- `services/api/`: Spring Boot 4.2.0 / Java 21 / Maven API, 인증, 일정 계산, 데이터 접근
+- `services/api/`: 로컬 Spring Boot 4.2.0 / Java 21 / Maven API
+- `services/worker/`: Sites 운영용 Cloudflare Worker API. 같은 화면 계약을 따르며 D1에 계정·세션·조회 기록 저장
 - `db/migrations/`: Flyway 스키마, 지역 목록, 의성군 공개 시각표 예시
 - `scripts/`: 루트 명령
 - `docs/`: 문제 정의, API 계약, 데이터 출처, 검증 기록
@@ -34,14 +37,14 @@
 
 ## 환경변수
 
-| 이름 | 용도 | 로컬 필수 | 호스팅 필수 |
+| 이름 | 용도 | 로컬 필수 | 별도 Spring 호스팅 |
 |---|---|---:|---:|
 | `PORT` | 서버 포트 | 아니요 | 호스트에 따라 |
 | `DB_URL` | JDBC 주소 | 아니요 | 예 |
 | `DB_USER` | DB 사용자 | 아니요 | 예 |
 | `DB_PASSWORD` | DB 비밀번호 | 아니요 | 예 |
 
-로컬 기본값은 파일 기반 H2입니다. 호스팅에는 영구 PostgreSQL을 연결하고 위 값을 호스트의 비밀변수로 설정합니다. `.env`는 로컬 개발에서만 `scripts/run.mjs`가 읽습니다. 과거 프로젝트 키는 사용하지 않습니다.
+로컬 기본값은 파일 기반 H2입니다. 위 DB 환경변수는 Spring 서버를 별도로 호스팅할 때만 필요합니다. Sites 운영은 별도 D1 바인딩 `DB`를 사용하며 DB 비밀번호가 없습니다. `.env`는 로컬 Spring 개발에서만 `scripts/run.mjs`가 읽습니다. 과거 프로젝트 키는 사용하지 않습니다.
 
 ## 환경 구분
 
@@ -49,8 +52,8 @@
 |---|---|---|
 | 로컬 | http://localhost:8080 | `services/api/data/` H2 파일 |
 | 미리보기 | 아직 없음 | 별도 DB 필요 |
-| 운영 | 아직 없음 | 별도 PostgreSQL 필요 |
+| 운영 | 배포 검증 후 기록 | 돌아봄 전용 Sites D1 |
 
 소스와 배포 산출물은 분리되어 있습니다. 운영 배포나 GitHub PR 상태는 [검증 기록](docs/verification.md)에 따로 기록합니다.
 
-컨테이너 배포에 필요한 순서는 [배포 준비](docs/deployment.md)에 있습니다.
+Sites 배포와 데이터 분리 방법은 [배포 절차](docs/deployment.md)에 있습니다. Dockerfile은 Spring 서버를 별도 호스트에 배포할 때만 사용합니다.

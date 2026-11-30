@@ -15,3 +15,5 @@ data/
 uploads/
 .idea/
 .vscode/
+.wrangler/
+.sites-checkout/

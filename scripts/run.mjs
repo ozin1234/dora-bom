@@ -26,8 +26,16 @@ const run = (file, args, cwd = root) => {
 const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
 if (command === 'check') {
   run(process.execPath, ['--check', 'apps/web/app.js']);
+  run(process.execPath, ['--check', 'services/worker/index.mjs']);
+  run(process.execPath, ['--check', 'scripts/build-sites.mjs']);
   run(wrapper, ['-q', 'validate'], apiDir);
 } else if (command === 'setup') run(wrapper, ['-q', 'dependency:go-offline'], apiDir);
 else if (command === 'dev') run(wrapper, ['spring-boot:run'], apiDir);
-else if (command === 'test') run(wrapper, ['test'], apiDir);
-else if (command === 'build') run(wrapper, ['-DskipTests', 'package'], apiDir);
+else if (command === 'test') {
+  run(process.execPath, ['scripts/build-sites.mjs']);
+  run(process.execPath, ['--test', 'services/worker/worker.test.mjs']);
+  run(wrapper, ['test'], apiDir);
+} else if (command === 'build') {
+  run(process.execPath, ['scripts/build-sites.mjs']);
+  run(wrapper, ['-DskipTests', 'package'], apiDir);
+}

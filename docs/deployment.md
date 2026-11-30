@@ -1,14 +1,20 @@
-# 배포 준비
+# Sites 배포
 
-웹과 API를 하나의 Spring Boot 컨테이너로 제공합니다. `Dockerfile`은 검증한 저장소 소스에서 jar를 다시 빌드합니다. 로컬 H2 파일은 컨테이너 재시작 때 보존되지 않으므로 공개 서비스에는 별도 PostgreSQL이 필요합니다.
+돌아봄 운영 서비스는 K-ROAD와 같은 Sites의 Cloudflare Workers와 D1 방식을 사용합니다. 프로젝트 ID와 D1은 **돌아봄 전용**입니다. K-ROAD의 코드·DB·환경변수·배포는 사용하지 않습니다.
 
-## Render에서 설정할 때
+## 구성
 
-1. 새 Render 계정 또는 기존 계정을 GitHub의 **이 저장소만** 읽을 수 있게 연결합니다. 기존 K-ROAD 서비스와 DB는 사용하지 않습니다.
-2. 새 PostgreSQL을 만들고 접속 주소·사용자·비밀번호를 기록합니다. 수업 발표 후에도 데이터를 유지할 계획이라면 요금제와 백업 정책을 먼저 결정합니다.
-3. 새 Web Service에서 비공개 `ozin1234/dora-bom`의 `main`을 선택하고 Docker 런타임을 사용합니다. 헬스 체크 경로는 `/api/health`입니다.
-4. 서비스 비밀변수 `DB_URL=jdbc:postgresql://호스트:포트/DB명`, `DB_USER`, `DB_PASSWORD`를 설정합니다. 호스트가 `PORT`를 주입하면 그대로 사용합니다. 값을 GitHub에 커밋하지 않습니다.
-5. 최초 시작 시 Flyway V1→V2→V3이 자동 적용됩니다. 기존 DB에 적용할 때는 먼저 백업합니다. 배포 후 `/api/health`와 비로그인 `/api/plans` 차단, 가입→왕복 결과→기록까지 확인합니다.
-6. 운영 URL과 배포된 커밋을 README와 검증 기록에 적습니다. 로컬·운영 DB와 주소는 서로 구분합니다.
+- GitHub `main`: 원본 소스, Windows 로컬 Spring API, Sites Worker API, 검증 코드
+- Sites 소스 저장소: 검증한 동일 소스 상태를 별도로 저장
+- `scripts/build-sites.mjs`: 기존 웹 소스와 공식 시·군·구 목록·의성군 시각표를 읽어 Worker 산출물 생성
+- `drizzle/`: Sites D1의 계정·세션·조회 기록 스키마 마이그레이션
+- `.openai/hosting.json`: 돌아봄 Site ID와 `DB` 바인딩. 비밀값 없음
 
-[Render 무료 서비스 안내](https://render.com/docs/free)에 따르면 무료 웹 서비스는 유휴 시 중단되고 무료 PostgreSQL에는 만료 조건이 있습니다. 지속 운영 계획은 계정 소유자가 선택해야 합니다. 실제 운영 배포는 계정 연결과 DB 준비 후 검증합니다.
+## 적용 순서
+
+1. GitHub PR에서 `node --run check`, `test`, `build`를 통과시킵니다. Worker 테스트는 빈 SQLite DB에 Drizzle 마이그레이션을 적용해 가입→왕복 계산→기록→재시도·권한을 확인합니다.
+2. `main` 소스를 별도 Sites 소스 체크아웃에 동기화하고 `node scripts/build-sites.mjs`로 `dist/server/index.js`를 만듭니다.
+3. Sites에 이 소스 커밋과 같은 산출물을 저장하고 배포합니다. Sites가 D1 마이그레이션을 먼저 적용합니다. 기존 D1 데이터는 삭제하지 않습니다.
+4. 운영 HTTPS에서 `/api/health`, 지역 269개, 가입·진료 왕복 결과·기록, 비로그인 차단을 확인합니다. 실제 운행 요일·휴일은 확인되지 않았다는 안내를 유지합니다.
+
+로컬 H2와 운영 D1은 서로 다른 데이터 저장소입니다. 계정과 기록이 자동으로 이동하지 않습니다. Sites 신규 프로젝트는 기본 비공개이며, 공개 링크가 필요한 경우 별도로 접근 범위를 변경합니다.

@@ -2,12 +2,20 @@
   "name": "dora-bom",
   "private": true,
   "version": "0.1.0",
-  "engines": {"node": ">=24"},
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "setup": "node scripts/run.mjs setup",
     "dev": "node scripts/run.mjs dev",
     "check": "node scripts/run.mjs check",
     "test": "node scripts/run.mjs test",
     "build": "node scripts/run.mjs build"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2"
   }
 }
