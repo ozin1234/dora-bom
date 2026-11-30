@@ -52,3 +52,5 @@
 | 운영 | 아직 없음 | 별도 PostgreSQL 필요 |
 
 소스와 배포 산출물은 분리되어 있습니다. 운영 배포나 GitHub PR 상태는 [검증 기록](docs/verification.md)에 따로 기록합니다.
+
+컨테이너 배포에 필요한 순서는 [배포 준비](docs/deployment.md)에 있습니다.
