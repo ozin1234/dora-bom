@@ -32,6 +32,22 @@ function d1() {
 
 test('Sites Worker keeps the full signup, plan, retry and access flow', async () => {
   const DB = d1();
+  const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  const runtimeCrypto = globalThis.crypto;
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    value: {
+      getRandomValues: value => runtimeCrypto.getRandomValues(value),
+      subtle: {
+        digest: (...args) => runtimeCrypto.subtle.digest(...args),
+        importKey: (...args) => runtimeCrypto.subtle.importKey(...args),
+        deriveBits: (algorithm, ...args) => {
+          if (algorithm.iterations > 100000) throw new DOMException('Worker PBKDF2 limit exceeded', 'NotSupportedError');
+          return runtimeCrypto.subtle.deriveBits(algorithm, ...args);
+        }
+      }
+    }
+  });
   let cookie = '';
   let csrf = '';
   async function call(path, method = 'GET', body = null, authenticated = true, csrfHeader = true) {
@@ -85,6 +101,7 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
     assert.equal((await call('/api/plans')).body.length, 0);
     assert.equal((await call('/api/plans/' + first.body.id)).status, 404);
   } finally {
+    Object.defineProperty(globalThis, 'crypto', originalCrypto);
     DB.close();
   }
 });

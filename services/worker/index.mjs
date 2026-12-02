@@ -1,5 +1,6 @@
 const SOURCE_URL = 'https://www.usc.go.kr/ko/page.do?mnu_uid=548';
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
+const PASSWORD_HASH_ITERATIONS = 100000;
 const encoder = new TextEncoder();
 
 class ApiError extends Error {
@@ -31,7 +32,7 @@ async function sha256(value) {
 
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(salt.match(/../g), item => parseInt(item, 16)), iterations: 120000}, key, 256);
+  const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(salt.match(/../g), item => parseInt(item, 16)), iterations: PASSWORD_HASH_ITERATIONS}, key, 256);
   return hex(new Uint8Array(bits));
 }
 
