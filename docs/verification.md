@@ -1,6 +1,6 @@
 # 검증 기록
 
-2026-11-30 기준. 수행한 검증과 아직 수행하지 않은 검증을 구분합니다.
+2026-11-30 최초 기록. 이후 변경의 검증 결과는 아래에 날짜별로 추가합니다.
 
 ## 1차: 소스와 계약
 
@@ -29,3 +29,13 @@
 - 비공개 GitHub 저장소: `https://github.com/ozin1234/dora-bom`; PR #1과 #2 병합. `main` 커밋 `ce74af642f46f4116cd927922e3d21b14383dba4`의 Actions 검사·테스트·jar 및 Docker 빌드 성공.
 - 돌아봄 Sites 프로젝트 ID `appgprj_6b0d795817d88191a4ebee76c8f02d8a`, 소스 커밋 `9cdb5b5a1a9f403b8571eea2ec92e3a20e0dd388`, 배포 버전 `appgprj_6b0d795817d88191a4ebee76c8f02d8a~appgver_ffb525238bc48191a5871578851ca685`. 배포 상태 `succeeded`.
 - 운영 주소: `https://dora-bom.hydroai4.chatgpt.site`. 사용자 요청에 따라 공개 접근으로 변경했습니다. K-ROAD 운영 주소·DB·권한은 변경하지 않았습니다.
+
+## 2026-12-03: 삼척시 빈 화면 보완
+
+- 원인: 가입 지역 목록은 전국 269개였으나 계획 계산용 정류장·시각표는 의성군만 있어 삼척시 계정에는 준비 중 카드와 빈 기록만 보였습니다.
+- [삼척 버스정보시스템 공식 이미지](https://samcheokbis.busrang.com/bis/schedule/terminalSchedule/image/BIS01/2)의 70·70-1번 기점 출발 시각을 확인해 `reference/samcheok-guide.json`에 기록했습니다. 중간 정류장·병원 도착 시각이 없으므로 왕복 가능 여부는 계산하지 않습니다.
+- GitHub PR #5의 최신 `main` 충돌 없음, Actions 검사·테스트·jar 및 Docker 빌드 통과를 확인했습니다. GitHub `main` 커밋은 `c69c3c422abe5b63be813b4e8cb18ba2b6b5c2ff`입니다.
+- Windows PowerShell에서 Node 24·Java 21로 `node --run check`, `test`, `build`를 다시 실행했습니다. Worker 통합 테스트 1개, Spring 테스트 4개가 통과했습니다. 독립 H2 메모리 DB에서 삼척시 가입→지역 안내 API→양방향 출발 시각 반환을 확인했습니다.
+- 로컬 브라우저에서 삼척시 테스트 계정 로그인 후 안내 카드·8개 출발 시각·공식 출처가 나타나는 것을 확인했습니다. 브라우저 테스트 후 메모리 DB 서버를 중지해 테스트 계정을 제거했습니다.
+- Sites 소스 커밋 `c7c0f6b26c8eca0a8425f97de78e0a79f9b2dabf`, 배포 버전 3, 배포 ID `appgdep_6b1146f40594819185fc01d814239595`가 `succeeded`로 끝났습니다. 기존 운영 계정의 로그인 화면을 새로고침해 **강원특별자치도 삼척시**의 안내 카드와 시간표가 보이는 것을 직접 확인했습니다. 기존 D1 계정·기록과 공개 URL은 유지했습니다.
+- 실제 버스 운행일·경유 정류장 도착 시간·병원까지의 이동 시간·실기기 화면은 확인하지 않았습니다.
