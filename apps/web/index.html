@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>돌아봄 | 병원 왕복 버스 계획</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261203a">
+  <script src="/app.js?v=20261203a" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -43,7 +43,7 @@
           </div>
           <button id="authSubmit" class="primary" type="submit">지역 선택하고 시작하기</button>
         </form>
-        <p class="hint">왕복 계산: 경북 의성군 일부 구간 · 삼척시: 공식 기점 출발 시각 안내 · 그 외 지역: 자료 준비 중</p>
+        <p class="hint">왕복 추천: 경북 의성군 일부 구간 · 삼척시 70번 도계·미로 ↔ 삼척의료원 · 그 외 지역: 자료 준비 중</p>
       </section>
 
       <section id="plannerSection" hidden>
@@ -57,14 +57,15 @@
           <p id="guideSource" class="source" hidden>자료 출처: <a id="guideSourceLink" target="_blank" rel="noopener noreferrer"></a> · <a id="guideImageLink" target="_blank" rel="noopener noreferrer">원본 시간표 이미지 ↗</a> <span id="guideCheckedOn"></span></p>
         </div>
         <div id="plannerFormWrap" class="card">
-          <div class="card-heading"><span class="step">02</span><div><h2>진료 일정을 입력해요</h2><p>정류장과 진료 시간을 바탕으로 왕복 가능성을 계산합니다.</p></div></div>
+          <div class="card-heading"><span class="step">02</span><div><h2>진료 일정을 입력해요</h2><p>예약 전에 도착할 마지막 버스와 진료 뒤 첫 귀가 버스를 찾습니다.</p></div></div>
+          <p id="plannerScope" class="planner-scope"></p>
           <form id="planForm">
             <div class="field-row"><label>출발 정류장<select id="origin" required></select></label><label>진료 지역 하차 정류장<select id="target" required></select></label></div>
             <div class="field-row"><label>진료 예약 일시<input id="appointment" type="datetime-local" required></label><label>진료 예상 소요 시간<input id="visitMinutes" type="number" min="10" max="480" value="60" required><span class="unit">분</span></label></div>
             <label class="wide">정류장 ↔ 병원 이동 여유 시간<input id="walkMinutes" type="number" min="0" max="120" value="15" required><span class="unit">각 방향 · 분</span></label>
             <button id="planSubmit" class="primary" type="submit">왕복 일정 확인하기 <span aria-hidden="true">→</span></button>
           </form>
-          <p class="hint">병원 예약과 버스 운행은 이 서비스에서 확정하지 않습니다. 진료 장소까지의 이동 시간은 직접 입력해 주세요.</p>
+          <p class="hint">진료 종료는 입력한 예상 소요 시간으로 계산합니다. 정류장과 병원 사이의 이동 여유를 직접 입력해 주세요. 실제 운행과 진료 시간은 이동 전에 확인하세요.</p>
         </div>
         <div id="result" class="result" role="status" hidden></div>
         <section id="historySection" class="history"><div class="history-heading"><div><p class="eyebrow">MY CHECKS</p><h2>최근 확인 기록</h2></div><button id="refreshHistory" class="text-button" type="button">새로고침 ↻</button></div><div id="historyList" class="history-list"></div></section>

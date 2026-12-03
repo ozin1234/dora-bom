@@ -6,7 +6,7 @@
 
 - GitHub `main`: 원본 소스, Windows 로컬 Spring API, Sites Worker API, 검증 코드
 - Sites 소스 저장소: 검증한 동일 소스 상태를 별도로 저장
-- `scripts/build-sites.mjs`: 웹 소스, 공식 시·군·구 목록, 의성군 시각표와 삼척시 출발 시각 안내를 읽어 Worker 산출물 생성
+- `scripts/build-sites.mjs`: 웹 소스, 시·군·구 목록, 의성군·삼척시 왕복 시각표를 읽어 Worker 산출물 생성
 - `drizzle/`: Sites D1의 계정·세션·조회 기록 스키마 마이그레이션
 - `.openai/hosting.json`: 돌아봄 Site ID와 `DB` 바인딩. 비밀값 없음
 

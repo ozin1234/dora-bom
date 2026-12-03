@@ -24,6 +24,6 @@ JSON 요청·응답. 오류는 `{ "code": "...", "message": "..." }` 형식입�
 
 `walkMinutes`는 정류장과 진료 장소 사이 **각 방향**에 적용합니다. `idempotencyKey`가 같고 입력도 같으면 저장된 결과를 돌려주며, 같은 키에 다른 입력이면 `409 IDEMPOTENCY_CONFLICT`를 돌려줍니다.
 
-결과 `status`는 `ROUND_TRIP`, `NO_OUTBOUND`, `NO_RETURN`, `DATA_UNAVAILABLE` 중 하나입니다. `operatingDaysConfirmed`가 `false`이면 결과에 실제 운행 확인이 필요합니다. 지역이 달라 정류장 데이터가 없으면 화면에서 계산 폼을 표시하지 않습니다.
+결과 `status`는 `ROUND_TRIP`, `NO_OUTBOUND`, `NO_RETURN`, `DATA_UNAVAILABLE` 중 하나입니다. 결과에는 `appointmentAt`, `visitMinutes`, `walkMinutes`, `estimatedEndAt`, `readyToReturnAt`, 왕복 버스의 `routeName`·출발/도착 정류장·시각, `sourceUrl`과 (삼척시일 때) `officialSourceUrl`을 포함합니다. `operatingDaysConfirmed`가 `false`이면 실제 운행 확인이 필요합니다. 지역이 달라 정류장 데이터가 없으면 화면에서 계산 폼을 표시하지 않습니다.
 
-삼척시 `GET /api/region-guide`는 70·70-1번 양쪽 기점의 출발 시각, 공식 출처와 확인일을 반환합니다. 중간 정류장과 병원 도착 시각이 없으므로 이 자료로 `POST /api/plans`의 왕복 가능 결과를 만들지 않습니다.
+삼척시 `GET /api/region-guide`는 참고용 70·70-1번 양쪽 기점 출발 시각을 반환합니다. `POST /api/plans`는 별도 70번 정류장별 시간표의 도계·미로 ↔ 삼척의료원 구간만 사용합니다. 예약 전 안전하게 도착하는 마지막 출발과 예상 진료 종료·도보 후 첫 귀가편을 고릅니다. 결과는 확정 경로가 아닌 시간표 기반 추천입니다.

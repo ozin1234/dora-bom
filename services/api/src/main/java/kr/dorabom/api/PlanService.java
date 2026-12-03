@@ -88,18 +88,20 @@ class PlanService {
         }
         long id = db.queryForObject("SELECT id FROM plan_requests WHERE account_id=? AND idempotency_key=?", Long.class,
                 accountId, input.idempotencyKey());
-        return result(id, status, latestOutbound, "ROUND_TRIP".equals(status) ? earliestReturn : null, input.appointmentAt());
+        return result(id, status, latestOutbound, "ROUND_TRIP".equals(status) ? earliestReturn : null,
+                input.appointmentAt(), input.visitMinutes(), input.walkMinutes());
     }
 
     PlanResult get(long accountId, long id) {
-        List<Map<String, Object>> rows = db.queryForList("SELECT id, result_status, appointment_at, outbound_trip_id, return_trip_id " +
+        List<Map<String, Object>> rows = db.queryForList("SELECT id, result_status, appointment_at, visit_minutes, walk_minutes, outbound_trip_id, return_trip_id " +
                 "FROM plan_requests WHERE id=? AND account_id=?", id, accountId);
         if (rows.isEmpty()) throw new ApiFailure(HttpStatus.NOT_FOUND, "NOT_FOUND", "조회 기록을 찾을 수 없습니다.");
         Map<String, Object> row = rows.getFirst();
         Trip out = row.get("OUTBOUND_TRIP_ID") == null ? null : trip(((Number) row.get("OUTBOUND_TRIP_ID")).longValue());
         Trip back = row.get("RETURN_TRIP_ID") == null ? null : trip(((Number) row.get("RETURN_TRIP_ID")).longValue());
         return result(id, (String) row.get("RESULT_STATUS"), out, back,
-                ((java.sql.Timestamp) row.get("APPOINTMENT_AT")).toLocalDateTime());
+                ((java.sql.Timestamp) row.get("APPOINTMENT_AT")).toLocalDateTime(),
+                ((Number) row.get("VISIT_MINUTES")).intValue(), ((Number) row.get("WALK_MINUTES")).intValue());
     }
 
     private PlanResult prior(long accountId, long id, String fingerprint) {
@@ -111,26 +113,42 @@ class PlanService {
     }
 
     private List<Trip> trips(String region, long from, long to) {
-        return db.query("SELECT id,departure_time,arrival_time FROM trips WHERE region_code=? AND origin_stop_id=? " +
-                "AND target_stop_id=? ORDER BY departure_time", (rs, row) -> new Trip(rs.getLong("id"),
-                rs.getTime("departure_time").toLocalTime(), rs.getTime("arrival_time").toLocalTime()), region, from, to);
+        return db.query("SELECT tr.id,tr.departure_time,tr.arrival_time,tr.route_name,tr.source_url,o.name AS origin,t.name AS target " +
+                "FROM trips tr JOIN stops o ON o.id=tr.origin_stop_id JOIN stops t ON t.id=tr.target_stop_id " +
+                "WHERE tr.region_code=? AND tr.origin_stop_id=? AND tr.target_stop_id=? ORDER BY tr.departure_time",
+                (rs, row) -> mapTrip(rs), region, from, to);
     }
 
     private Trip trip(long id) {
-        return db.queryForObject("SELECT id,departure_time,arrival_time FROM trips WHERE id=?", (rs, row) ->
-                new Trip(rs.getLong("id"), rs.getTime("departure_time").toLocalTime(),
-                        rs.getTime("arrival_time").toLocalTime()), id);
+        return db.queryForObject("SELECT tr.id,tr.departure_time,tr.arrival_time,tr.route_name,tr.source_url,o.name AS origin,t.name AS target " +
+                "FROM trips tr JOIN stops o ON o.id=tr.origin_stop_id JOIN stops t ON t.id=tr.target_stop_id WHERE tr.id=?",
+                (rs, row) -> mapTrip(rs), id);
     }
 
-    private PlanResult result(long id, String status, Trip out, Trip back, LocalDateTime appointmentAt) {
+    private Trip mapTrip(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Trip(rs.getLong("id"), rs.getTime("departure_time").toLocalTime(),
+                rs.getTime("arrival_time").toLocalTime(), rs.getString("route_name"),
+                rs.getString("origin"), rs.getString("target"), rs.getString("source_url"));
+    }
+
+    private PlanResult result(long id, String status, Trip out, Trip back, LocalDateTime appointmentAt,
+                              int visitMinutes, int walkMinutes) {
         String message = switch (status) {
-            case "ROUND_TRIP" -> "왕복 시간표 후보를 찾았습니다. 운행일과 병원 위치를 확인해 주세요.";
+            case "ROUND_TRIP" -> "예약 전 도착하는 마지막 버스와 진료 후 탈 수 있는 첫 버스를 추천합니다.";
             case "NO_OUTBOUND" -> "진료 시각 전에 도착하는 버스가 없습니다.";
             case "NO_RETURN" -> "진료 후 귀가할 수 있는 버스가 없습니다.";
             default -> "이 지역 또는 정류장 구간의 검증된 시간표가 아직 없습니다.";
         };
-        return new PlanResult(id, status, message, out, back, appointmentAt,
-                false, "https://www.usc.go.kr/ko/page.do?mnu_uid=548");
+        String region = db.queryForObject("SELECT s.region_code FROM stops s JOIN plan_requests p ON p.origin_stop_id=s.id WHERE p.id=?",
+                String.class, id);
+        boolean samcheok = "51230".equals(region);
+        String sourceUrl = out != null ? out.sourceUrl() : back != null ? back.sourceUrl() : samcheok ?
+                "https://busmaps.com/ko/south-korea/public_transit-line-70-%EC%82%BC%EC%B2%99-1943215610-1167093214" :
+                "https://www.usc.go.kr/ko/page.do?mnu_uid=548";
+        String officialSourceUrl = samcheok ? "https://samcheokbis.busrang.com/bis/schedule" : null;
+        return new PlanResult(id, status, message, out, back, appointmentAt, visitMinutes, walkMinutes,
+                appointmentAt.plusMinutes(visitMinutes), appointmentAt.plusMinutes(visitMinutes + walkMinutes),
+                false, sourceUrl, officialSourceUrl);
     }
 
     private static String digest(String text) {
@@ -140,9 +158,12 @@ class PlanService {
     }
 }
 
-record Trip(long id, LocalTime departure, LocalTime arrival) {}
+record Trip(long id, LocalTime departure, LocalTime arrival, String routeName,
+            String origin, String target, String sourceUrl) {}
 record PlanResult(long id, String status, String message, Trip outbound, Trip returnTrip,
-                  LocalDateTime appointmentAt, boolean operatingDaysConfirmed, String sourceUrl) {}
+                  LocalDateTime appointmentAt, int visitMinutes, int walkMinutes,
+                  LocalDateTime estimatedEndAt, LocalDateTime readyToReturnAt,
+                  boolean operatingDaysConfirmed, String sourceUrl, String officialSourceUrl) {}
 record PlanInput(@Min(1) long originStopId, @Min(1) long targetStopId, @NotNull LocalDateTime appointmentAt,
                  @Min(10) @Max(480) int visitMinutes, @Min(0) @Max(120) int walkMinutes,
                  @NotBlank @Pattern(regexp = "[a-zA-Z0-9-]{8,80}") String idempotencyKey) {}

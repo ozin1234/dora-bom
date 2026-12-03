@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -23,7 +23,18 @@ const run = (file, args, cwd = root) => {
   if (child.error) { console.error(child.error.message); process.exit(1); }
   if (child.status !== 0) process.exit(child.status ?? 1);
 };
-const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
+let wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
+if (process.platform === 'win32') {
+  const dists = resolve(root, '.tools/maven/wrapper/dists');
+  if (existsSync(dists)) {
+    for (const release of readdirSync(dists)) {
+      for (const hash of readdirSync(resolve(dists, release))) {
+        const candidate = resolve(dists, release, hash, 'bin/mvn.cmd');
+        if (existsSync(candidate)) wrapper = candidate;
+      }
+    }
+  }
+}
 if (command === 'check') {
   run(process.execPath, ['--check', 'apps/web/app.js']);
   run(process.execPath, ['--check', 'services/worker/index.mjs']);
