@@ -19,7 +19,7 @@ JSON 요청·응답. 오류는 `{ "code": "...", "message": "..." }` 형식입�
 `POST /api/plans` 예시:
 
 ```json
-{"originStopId":1,"targetStopId":3,"appointmentAt":"2026-12-01T10:00:00","visitMinutes":60,"walkMinutes":15,"idempotencyKey":"sample-request-001"}
+{"originStopId":1,"targetStopId":3,"appointmentAt":"2026-12-01T10:00","visitMinutes":60,"walkMinutes":15,"idempotencyKey":"sample-request-001"}
 ```
 
 `walkMinutes`는 정류장과 진료 장소 사이 **각 방향**에 적용합니다. `idempotencyKey`가 같고 입력도 같으면 저장된 결과를 돌려주며, 같은 키에 다른 입력이면 `409 IDEMPOTENCY_CONFLICT`를 돌려줍니다.
