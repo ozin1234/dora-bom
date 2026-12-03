@@ -67,4 +67,21 @@ class PlanServiceTest {
         ApiFailure failure = assertThrows(ApiFailure.class, () -> plans.get(other, planId));
         assertEquals("NOT_FOUND", failure.code);
     }
+
+    @Test void samcheokAppointmentRecommendsRoute70AndPersistsEstimatedVisit() {
+        String username = "samcheok_" + UUID.randomUUID().toString().replace("-", "");
+        db.update("INSERT INTO accounts(username,password_hash,region_code) VALUES (?,?,?)", username, "unused", "51230");
+        long accountId = db.queryForObject("SELECT id FROM accounts WHERE username=?", Long.class, username);
+        long origin = db.queryForObject("SELECT id FROM stops WHERE region_code='51230' AND name='도계버스터미널'", Long.class);
+        long hospital = db.queryForObject("SELECT id FROM stops WHERE region_code='51230' AND name='삼척의료원'", Long.class);
+        PlanResult result = plans.create(accountId, new PlanInput(origin, hospital,
+                LocalDateTime.parse("2026-12-04T11:00"), 60, 15, "samcheok-test-001"));
+        assertEquals("ROUND_TRIP", result.status());
+        assertEquals("70", result.outbound().routeName());
+        assertEquals("09:40", result.outbound().departure().toString());
+        assertEquals("10:28", result.outbound().arrival().toString());
+        assertEquals(LocalDateTime.parse("2026-12-04T12:00"), result.estimatedEndAt());
+        assertEquals("13:42", result.returnTrip().departure().toString());
+        assertEquals("14:31", plans.get(accountId, result.id()).returnTrip().arrival().toString());
+    }
 }

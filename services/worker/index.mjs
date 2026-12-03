@@ -99,21 +99,38 @@ function minutes(value) {
   return hour * 60 + minute;
 }
 
-function tripView(trip) {
-  return trip && {id: trip.id, departure: trip.departure, arrival: trip.arrival};
+function tripView(trip, stops) {
+  return trip && {id: trip.id, departure: trip.departure, arrival: trip.arrival,
+    routeName: trip.routeName || '비안 행복버스',
+    origin: stops.find(stop => stop.id === trip.originStopId)?.name || '',
+    target: stops.find(stop => stop.id === trip.targetStopId)?.name || '',
+    sourceUrl: trip.sourceUrl || SOURCE_URL};
 }
 
-function result(row, trips) {
+function addMinutes(localDateTime, amount) {
+  const date = new Date(localDateTime.slice(0, 16) + ':00Z');
+  date.setUTCMinutes(date.getUTCMinutes() + amount);
+  return date.toISOString().slice(0, 16);
+}
+
+function result(row, trips, stops) {
   const messages = {
-    ROUND_TRIP: '왕복 시간표 후보를 찾았습니다. 운행일과 병원 위치를 확인해 주세요.',
+    ROUND_TRIP: '예약 전 도착하는 마지막 버스와 진료 후 탈 수 있는 첫 버스를 추천합니다.',
     NO_OUTBOUND: '진료 시각 전에 도착하는 버스가 없습니다.',
     NO_RETURN: '진료 후 귀가할 수 있는 버스가 없습니다.',
     DATA_UNAVAILABLE: '이 지역 또는 정류장 구간의 검증된 시간표가 아직 없습니다.'
   };
+  const out = trips.find(trip => trip.id === row.outbound_trip_id);
+  const back = trips.find(trip => trip.id === row.return_trip_id);
+  const samcheok = stops.find(stop => stop.id === row.origin_stop_id)?.regionCode === '51230';
   return {id: row.id, status: row.result_status, message: messages[row.result_status],
-    outbound: tripView(trips.find(trip => trip.id === row.outbound_trip_id)),
-    returnTrip: tripView(trips.find(trip => trip.id === row.return_trip_id)),
-    appointmentAt: row.appointment_at, operatingDaysConfirmed: false, sourceUrl: SOURCE_URL};
+    outbound: tripView(out, stops), returnTrip: tripView(back, stops),
+    appointmentAt: row.appointment_at, visitMinutes: row.visit_minutes, walkMinutes: row.walk_minutes,
+    estimatedEndAt: addMinutes(row.appointment_at, row.visit_minutes),
+    readyToReturnAt: addMinutes(row.appointment_at, row.visit_minutes + row.walk_minutes),
+    operatingDaysConfirmed: false, sourceUrl: (out || back)?.sourceUrl ||
+      (samcheok ? 'https://busmaps.com/ko/south-korea/public_transit-line-70-%EC%82%BC%EC%B2%99-1943215610-1167093214' : SOURCE_URL),
+    officialSourceUrl: samcheok ? 'https://samcheokbis.busrang.com/bis/schedule' : null};
 }
 
 function validatePlan(input, stops) {
@@ -210,7 +227,7 @@ export function createWorker({regions, stops, trips, guides = {}, assets}) {
             .bind(session.account_id, input.idempotencyKey).first();
           if (existing) {
             if (existing.request_fingerprint !== fingerprint) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', '같은 요청 번호로 다른 입력을 보낼 수 없습니다.');
-            return json(result(existing, trips));
+            return json(result(existing, trips, stops));
           }
           const outbound = trips.filter(trip => trip.regionCode === session.region_code &&
             trip.originStopId === input.originStopId && trip.targetStopId === input.targetStopId);
@@ -233,18 +250,18 @@ export function createWorker({regions, stops, trips, guides = {}, assets}) {
               .bind(session.account_id, input.idempotencyKey).first();
             if (!prior) throw error;
             if (prior.request_fingerprint !== fingerprint) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', '같은 요청 번호로 다른 입력을 보낼 수 없습니다.');
-            return json(result(prior, trips));
+            return json(result(prior, trips, stops));
           }
           const saved = await db.prepare('SELECT * FROM plan_requests WHERE account_id=? AND idempotency_key=?')
             .bind(session.account_id, input.idempotencyKey).first();
-          return json(result(saved, trips));
+          return json(result(saved, trips, stops));
         }
         const planMatch = url.pathname.match(/^\/api\/plans\/(\d+)$/);
         if (planMatch && request.method === 'GET') {
           const row = await db.prepare('SELECT * FROM plan_requests WHERE id=? AND account_id=?')
             .bind(Number(planMatch[1]), session.account_id).first();
           if (!row) throw new ApiError(404, 'NOT_FOUND', '조회 기록을 찾을 수 없습니다.');
-          return json(result(row, trips));
+          return json(result(row, trips, stops));
         }
         return json({code: 'NOT_FOUND', message: '요청을 찾을 수 없습니다.'}, 404);
       } catch (error) {

@@ -30,6 +30,27 @@ const trips = [...read('db/migrations/V3__uiseong_example.sql').matchAll(
 });
 if (trips.length !== 16) throw Error('Timetable source mismatch');
 
+const samcheokSql = read('db/migrations/V4__samcheok_route70.sql');
+const samcheokNames = [...samcheokSql.matchAll(
+  /INSERT INTO stops\(region_code, name\) VALUES \('51230', '([^']+)'\);/g
+)].map(match => match[1]);
+const samcheokStops = samcheokNames.map((name, index) => ({id: stops.length + index + 1, regionCode: '51230', name}));
+if (samcheokStops.length !== 4) throw Error('Samcheok stop source mismatch');
+const samcheokUrl = 'https://busmaps.com/ko/south-korea/public_transit-line-70-%EC%82%BC%EC%B2%99-1943215610-1167093214';
+const samcheokTrips = [...samcheokSql.matchAll(
+  /\('([^']+)', '([^']+)', TIME '([0-9]{2}:[0-9]{2})', TIME '([0-9]{2}:[0-9]{2})'\)/g
+)].map(([, origin, target, departure, arrival], index) => {
+  const from = samcheokStops.find(stop => stop.name === origin);
+  const to = samcheokStops.find(stop => stop.name === target);
+  if (!from || !to) throw Error('Samcheok trip source mismatch');
+  return {id: trips.length + index + 1, regionCode: '51230', originStopId: from.id, targetStopId: to.id,
+    origin, target, routeName: '70', sourceUrl: samcheokUrl,
+    departure: departure + ':00', arrival: arrival + ':00'};
+});
+if (samcheokTrips.length !== 18) throw Error('Samcheok timetable source mismatch');
+stops.push(...samcheokStops);
+trips.push(...samcheokTrips);
+
 const samcheokGuide = JSON.parse(read('reference/samcheok-guide.json'));
 if (samcheokGuide.regionCode !== '51230' || samcheokGuide.routes.length !== 2 ||
     !samcheokGuide.routes.every(route => route.departures.length === 4)) {

@@ -101,18 +101,26 @@ async function showPlanner() {
   if (stops.length === 0) await showRegionGuide();
   $('origin').replaceChildren(...stops.map(s => option(s.id, s.name)));
   $('target').replaceChildren(...stops.map(s => option(s.id, s.name)));
-  const destination = stops.find(s => s.name.includes('안계터미널'));
+  $('plannerScope').textContent = profile.regionCode === '51230' ?
+    '현재 추천 구간: 70번 버스 · 도계/미로에서 삼척의료원 왕복' :
+    '시간표가 확인된 정류장 구간만 추천합니다.';
+  const destination = stops.find(s => s.name.includes(profile.regionCode === '51230' ? '삼척의료원' : '안계터미널'));
   if (destination) $('target').value = String(destination.id);
-  const start = stops.find(s => s.name.includes('사천'));
+  const start = stops.find(s => s.name.includes(profile.regionCode === '51230' ? '도계버스터미널' : '사천'));
   if (start) $('origin').value = String(start.id);
   const tomorrow = new Date(Date.now() + 86400000);
-  tomorrow.setHours(10, 0, 0, 0);
+  tomorrow.setHours(profile.regionCode === '51230' ? 11 : 10, 0, 0, 0);
   const local = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   $('appointment').value = local;
   if (stops.length > 0) await loadHistory();
 }
 
 function time(value) { return value?.slice(0, 5) || ''; }
+function clock(value) { return value?.slice(11, 16) || ''; }
+function minuteOf(value) { const [hour, minute] = time(value).split(':').map(Number); return hour * 60 + minute; }
+function element(tag, className, value) {
+  const node = document.createElement(tag); node.className = className; node.textContent = value; return node;
+}
 
 function renderResult(plan) {
   const el = $('result');
@@ -120,31 +128,51 @@ function renderResult(plan) {
   el.className = `result ${plan.status === 'ROUND_TRIP' ? '' : 'bad'}`;
   el.replaceChildren();
   const heading = document.createElement('h3');
-  heading.textContent = ({ROUND_TRIP: '왕복 시간표 후보가 있어요', NO_OUTBOUND: '진료 전에 도착할 버스가 없어요',
+  heading.textContent = ({ROUND_TRIP: '예약에 맞는 왕복 버스를 찾았어요', NO_OUTBOUND: '진료 전에 도착할 버스가 없어요',
     NO_RETURN: '진료 후 돌아올 버스가 없어요', DATA_UNAVAILABLE: '확인된 시간표가 없어요'})[plan.status] || '조회 결과';
   const body = document.createElement('p');
   body.textContent = plan.message;
   el.append(heading, body);
+  const summary = document.createElement('div'); summary.className = 'plan-summary';
+  summary.append(element('span', '', `예약 ${clock(plan.appointmentAt)}`),
+    element('span', '', `예상 진료 종료 ${clock(plan.estimatedEndAt)}`),
+    element('span', '', `귀가 정류장 도착 가능 ${clock(plan.readyToReturnAt)}`));
+  el.append(summary);
   if (plan.outbound || plan.returnTrip) {
     const grid = document.createElement('div');
     grid.className = 'trip-grid';
     for (const [label, trip] of [['갈 때', plan.outbound], ['돌아올 때', plan.returnTrip]]) {
       const box = document.createElement('div');
       box.className = 'trip';
-      const title = document.createElement('strong'); title.textContent = label;
+      const title = document.createElement('strong'); title.textContent = `${label} · ${trip?.routeName || '버스 없음'}`;
       const detail = document.createElement('span'); detail.textContent = trip ? `${time(trip.departure)} → ${time(trip.arrival)}` : '가능한 버스 없음';
-      box.append(title, detail); grid.append(box);
+      box.append(title, detail);
+      if (trip) {
+        box.append(element('small', 'trip-stops', `${trip.origin} 탑승 → ${trip.target} 하차`));
+        const gap = label === '갈 때' ? minuteOf(plan.appointmentAt.slice(11)) - minuteOf(trip.arrival) - plan.walkMinutes :
+          minuteOf(trip.departure) - minuteOf(plan.readyToReturnAt.slice(11));
+        box.append(element('small', 'trip-reason', label === '갈 때' ? `병원 이동 ${plan.walkMinutes}분 후 예약까지 ${gap}분 여유` :
+          `진료·정류장 이동 후 대기 약 ${gap}분`));
+      }
+      grid.append(box);
     }
     el.append(grid);
   }
   const caution = document.createElement('span');
   caution.className = 'warning';
-  caution.textContent = '운행 요일·휴일·변경 여부가 확인되지 않았습니다. 이동 전 운행사에 반드시 확인해 주세요.';
+  caution.textContent = '정류장 시각과 진료 종료는 예상입니다. 실시간 도착·운행 취소·휴일 운행은 반영되지 않습니다. 이동 전에 운행사와 병원에 확인해 주세요.';
   el.append(caution);
   if (plan.status !== 'DATA_UNAVAILABLE') {
     const source = document.createElement('p'); source.className = 'source';
-    const link = document.createElement('a'); link.href = plan.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '의성군 공식 시간표 확인 ↗';
-    source.append('자료 출처: ', link); el.append(source);
+    const link = document.createElement('a'); link.href = plan.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.textContent = plan.officialSourceUrl ? '정류장별 시간표 (KTDB 자료) ↗' : '의성군 공식 시간표 ↗';
+    source.append('자료 출처: ', link);
+    if (plan.officialSourceUrl) {
+      const official = document.createElement('a'); official.href = plan.officialSourceUrl;
+      official.target = '_blank'; official.rel = 'noopener noreferrer'; official.textContent = '삼척시 공식 배차·공지 확인 ↗';
+      source.append(' · ', official);
+    }
+    el.append(source);
   }
   el.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
