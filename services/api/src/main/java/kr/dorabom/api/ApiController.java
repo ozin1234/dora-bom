@@ -2,6 +2,9 @@ package kr.dorabom.api;
 
 import java.util.List;
 import java.util.Map;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -54,6 +57,16 @@ class ApiController {
     List<Map<String, Object>> stops(HttpServletRequest request) {
         long id = accounts.accountId(request);
         return plans.stops(accounts.regionCode(id));
+    }
+
+    @GetMapping(value = "/region-guide", produces = "application/json")
+    String regionGuide(HttpServletRequest request) throws IOException {
+        String regionCode = accounts.regionCode(accounts.accountId(request));
+        if (!"51230".equals(regionCode)) return "null";
+        try (InputStream source = getClass().getResourceAsStream("/reference/samcheok-guide.json")) {
+            if (source == null) throw new IOException("Samcheok guide resource is missing");
+            return new String(source.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @PostMapping("/plans")

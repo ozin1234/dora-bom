@@ -82,6 +82,7 @@
 			<resource><directory>src/main/resources</directory></resource>
 			<resource><directory>../../apps/web</directory><targetPath>static</targetPath></resource>
 			<resource><directory>../../db/migrations</directory><targetPath>db/migration</targetPath></resource>
+			<resource><directory>../../reference</directory><targetPath>reference</targetPath></resource>
 		</resources>
 		<plugins>
 			<plugin>
