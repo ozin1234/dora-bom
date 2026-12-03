@@ -30,6 +30,13 @@ const trips = [...read('db/migrations/V3__uiseong_example.sql').matchAll(
 });
 if (trips.length !== 16) throw Error('Timetable source mismatch');
 
+const samcheokGuide = JSON.parse(read('reference/samcheok-guide.json'));
+if (samcheokGuide.regionCode !== '51230' || samcheokGuide.routes.length !== 2 ||
+    !samcheokGuide.routes.every(route => route.departures.length === 4)) {
+  throw Error('Samcheok guide source mismatch');
+}
+const guides = {[samcheokGuide.regionCode]: samcheokGuide};
+
 const assets = {
   '/': {body: read('apps/web/index.html'), type: 'text/html; charset=utf-8'},
   '/index.html': {body: read('apps/web/index.html'), type: 'text/html; charset=utf-8'},
@@ -42,8 +49,8 @@ rmSync(dest, {recursive: true, force: true});
 mkdirSync(resolve(dest, 'server'), {recursive: true});
 mkdirSync(resolve(dest, '.openai'), {recursive: true});
 const source = read('services/worker/index.mjs');
-const output = 'const DATA = ' + JSON.stringify({regions, stops, trips, assets}) + ';\n'
+const output = 'const DATA = ' + JSON.stringify({regions, stops, trips, guides, assets}) + ';\n'
   + source + '\nexport default createWorker(DATA);\n';
 writeFileSync(resolve(dest, 'server/index.js'), output);
 copyFileSync(resolve(root, '.openai/hosting.json'), resolve(dest, '.openai/hosting.json'));
-console.log('Sites Worker built:', regions.length, 'regions,', trips.length, 'trips');
+console.log('Sites Worker built:', regions.length, 'regions,', trips.length, 'trips,', Object.keys(guides).length, 'regional guide');

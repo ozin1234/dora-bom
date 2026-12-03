@@ -56,6 +56,40 @@ function fillDistricts() {
   $('district').disabled = !province;
 }
 
+async function showRegionGuide() {
+  const guide = await api('/region-guide');
+  const routes = $('guideRoutes');
+  routes.replaceChildren();
+  $('guideTitle').textContent = guide?.title || '이 지역의 확인된 시간표를 준비 중이에요';
+  $('guideDescription').textContent = guide?.description ||
+    '가입 지역은 저장되었습니다. 운행 시각을 임의로 만들지 않으며, 공식 자료를 확인한 뒤 이곳에 추가합니다.';
+  $('guideKicker').textContent = guide ? '공식 자료 · 출발 시각만 확인' : '지역 교통 정보';
+  $('guideCaution').hidden = !guide;
+  $('guideSource').hidden = !guide;
+  routes.hidden = !guide;
+  if (!guide) return;
+  for (const route of guide.routes) {
+    const card = document.createElement('section'); card.className = 'guide-route';
+    const name = document.createElement('h4'); name.textContent = `${route.origin} → ${route.destination}`;
+    const number = document.createElement('p'); number.textContent = `${route.name}번 · 기점 출발`;
+    const times = document.createElement('div'); times.className = 'guide-times';
+    for (const departure of route.departures) {
+      const time = document.createElement('span'); time.className = 'guide-time';
+      time.textContent = departure.time;
+      if (departure.note) {
+        const note = document.createElement('small'); note.textContent = departure.note; time.append(note);
+      }
+      times.append(time);
+    }
+    card.append(name, number, times); routes.append(card);
+  }
+  $('guideCaution').textContent = guide.caution;
+  $('guideSourceLink').href = guide.sourceUrl;
+  $('guideSourceLink').textContent = '삼척시 버스정보시스템 ↗';
+  $('guideImageLink').href = guide.sourceImageUrl;
+  $('guideCheckedOn').textContent = `· 확인일 ${guide.sourceCheckedOn}`;
+}
+
 async function showPlanner() {
   $('authSection').hidden = true;
   $('plannerSection').hidden = false;
@@ -63,6 +97,8 @@ async function showPlanner() {
   const stops = await api('/stops');
   $('noData').hidden = stops.length > 0;
   $('plannerFormWrap').hidden = stops.length === 0;
+  $('historySection').hidden = stops.length === 0;
+  if (stops.length === 0) await showRegionGuide();
   $('origin').replaceChildren(...stops.map(s => option(s.id, s.name)));
   $('target').replaceChildren(...stops.map(s => option(s.id, s.name)));
   const destination = stops.find(s => s.name.includes('안계터미널'));
@@ -73,7 +109,7 @@ async function showPlanner() {
   tomorrow.setHours(10, 0, 0, 0);
   const local = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   $('appointment').value = local;
-  await loadHistory();
+  if (stops.length > 0) await loadHistory();
 }
 
 function time(value) { return value?.slice(0, 5) || ''; }

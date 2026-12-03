@@ -100,6 +100,19 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
     assert.equal((await call('/api/stops')).body.length, 0);
     assert.equal((await call('/api/plans')).body.length, 0);
     assert.equal((await call('/api/plans/' + first.body.id)).status, 404);
+    assert.equal((await call('/api/region-guide')).body, null);
+    assert.equal((await call('/api/auth/logout', 'POST')).status, 200);
+    const samcheok = await call('/api/auth/signup', 'POST',
+      {username: 'samcheok_user', password: 'TestPass123!', regionCode: '51230'});
+    assert.equal(samcheok.status, 200);
+    csrf = samcheok.body.csrfToken;
+    assert.equal((await call('/api/stops')).body.length, 0);
+    const guide = (await call('/api/region-guide')).body;
+    assert.equal(guide.regionCode, '51230');
+    assert.equal(guide.coverage, 'DEPARTURE_ONLY');
+    assert.deepEqual(guide.routes[0].departures.map(item => item.time), ['09:40', '12:10', '12:30', '15:40']);
+    assert.deepEqual(guide.routes[1].departures.map(item => item.time), ['09:40', '11:30', '13:40', '16:00']);
+    assert.equal((await call('/api/plans')).body.length, 0);
   } finally {
     Object.defineProperty(globalThis, 'crypto', originalCrypto);
     DB.close();

@@ -133,7 +133,7 @@ function validatePlan(input, stops) {
   }
 }
 
-export function createWorker({regions, stops, trips, assets}) {
+export function createWorker({regions, stops, trips, guides = {}, assets}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -193,6 +193,7 @@ export function createWorker({regions, stops, trips, assets}) {
         }
         const localStops = stops.filter(stop => stop.regionCode === session.region_code);
         if (url.pathname === '/api/stops' && request.method === 'GET') return json(localStops.map(({id, name}) => ({id, name})));
+        if (url.pathname === '/api/region-guide' && request.method === 'GET') return json(guides[session.region_code] || null);
         if (url.pathname === '/api/plans' && request.method === 'GET') {
           const rows = await db.prepare('SELECT p.id,p.appointment_at,p.result_status,p.origin_stop_id,p.target_stop_id FROM plan_requests p WHERE p.account_id=? ORDER BY p.id DESC LIMIT 20')
             .bind(session.account_id).all();
