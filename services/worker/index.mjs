@@ -150,7 +150,7 @@ function validatePlan(input, stops) {
   }
 }
 
-export function createWorker({regions, stops, trips, guides = {}, assets}) {
+export function createWorker({regions, stops, trips, guides = {}, assets, hospitals = {}}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -158,7 +158,7 @@ export function createWorker({regions, stops, trips, guides = {}, assets}) {
         const asset = assets[url.pathname];
         return new Response(asset.body, {headers: {'Content-Type': asset.type, 'Cache-Control': 'no-cache',
           'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"}});
+          'Content-Security-Policy': "default-src 'self'; connect-src 'self' https://api.transitous.org; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"}});
       }
       if (!url.pathname.startsWith('/api/')) return new Response('Not found', {status: 404});
       try {
@@ -207,6 +207,34 @@ export function createWorker({regions, stops, trips, guides = {}, assets}) {
           requireCsrf(request, session);
           await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(session.tokenHash).run();
           return json({status: 'logged_out'}, 200, {'Set-Cookie': sessionCookie(request, '', 0)});
+        }
+        if (url.pathname === '/api/hospitals' && request.method === 'GET') {
+          const bytes = Uint8Array.from(atob(hospitals[session.region_code]), c => c.charCodeAt(0));
+          const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+          return new Response(body, {headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'}});
+        }
+        if (url.pathname === '/api/journeys' && request.method === 'GET') {
+          const {results} = await db.prepare('SELECT payload FROM journeys WHERE account_id=? ORDER BY id DESC LIMIT 10').bind(session.account_id).all();
+          return json(results.map(row=>JSON.parse(row.payload)));
+        }
+        if (url.pathname === '/api/journeys' && request.method === 'POST') {
+          requireCsrf(request, session);
+          const raw = await request.text();
+          if (raw.length > 24000) throw new ApiError(413,'TOO_LARGE','경로가 너무 깁니다.');
+          let value;
+          try {value=JSON.parse(raw);} catch {throw new ApiError(400,'INVALID_INPUT','경로를 다시 조회하세요.');}
+          if (!value || typeof value.key !== 'string' || !/^[a-f0-9-]{36}$/.test(value.key) ||
+              !['origin','hospital','appointment','estimatedEnd'].every(k=>typeof value[k]==='string' && value[k].length<=180) ||
+              ![value.out,value.back].every(d=>d===null || (d && Array.isArray(d.legs) && d.legs.length>0 && d.legs.length<=64 &&
+                typeof d.start==='string' && typeof d.end==='string' && d.legs.every(leg=>leg &&
+                  ['start','end','from','to','mode'].every(field=>typeof leg[field]==='string'))))) {
+            throw new ApiError(400,'INVALID_INPUT','경로를 다시 조회하세요.');
+          }
+          await db.prepare('INSERT INTO journeys(account_id,request_key,payload) VALUES(?,?,?) ON CONFLICT(account_id,request_key) DO NOTHING')
+            .bind(session.account_id,value.key,raw).run();
+          const saved=await db.prepare('SELECT payload FROM journeys WHERE account_id=? AND request_key=?').bind(session.account_id,value.key).first();
+          if(saved.payload!==raw) throw new ApiError(409,'KEY_CONFLICT','다시 조회한 뒤 저장해 주세요.');
+          return json({saved:true});
         }
         const localStops = stops.filter(stop => stop.regionCode === session.region_code);
         if (url.pathname === '/api/stops' && request.method === 'GET') return json(localStops.map(({id, name}) => ({id, name})));
