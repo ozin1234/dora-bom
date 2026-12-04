@@ -32,3 +32,10 @@ export const planRequests = sqliteTable('plan_requests', {
   returnTripId: integer('return_trip_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`)
 }, table => [uniqueIndex('idx_plans_account_key').on(table.accountId, table.idempotencyKey), index('idx_plans_account_created').on(table.accountId, table.createdAt)]);
+
+export const journeys = sqliteTable('journeys', {
+  id: integer('id').primaryKey({autoIncrement: true}),
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  requestKey: text('request_key').notNull(),
+  payload: text('payload').notNull()
+}, table => [uniqueIndex('idx_journeys_account_key').on(table.accountId, table.requestKey)]);

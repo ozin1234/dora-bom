@@ -1,5 +1,10 @@
 # API 계약
 
+## 지역 병원 왕복 경로
+
+인증된 `GET /api/hospitals`는 가입 지역의 병원을 `[id, name, address, latitude, longitude]` 목록으로 반환합니다. 브라우저가 Transitous v1 geocode로 출발지를 찾고 plan을 두 번 호출합니다. 한국 시간으로 예약에서 접수 여유를 뺀 도착 마감과, 예약에 진료 시간을 더한 귀가 출발 하한을 각각 적용합니다. `POST /api/journeys`는 CSRF 토큰과 요청 UUID, 장소명, 예약·예상 종료, 두 방향의 구간 스냅샷을 받아 저장합니다. 같은 계정·키·내용 재전송은 성공, 다른 내용은 409입니다. `GET /api/journeys`는 자기 계정의 최근 10건을 반환합니다.
+
+
 JSON 요청·응답. 오류는 `{ "code": "...", "message": "..." }` 형식입니다. 세션 쿠키는 HttpOnly, SameSite=Strict입니다. 가입·로그인 응답의 `csrfToken`을 이후 POST 요청의 `X-CSRF-Token`에 넣습니다.
 
 | 메서드·경로 | 동작 |

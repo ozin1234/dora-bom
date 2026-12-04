@@ -1,13 +1,15 @@
 import test from 'node:test';
+import {choose,inRegion} from '../../apps/web/journey-core.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve, dirname} from 'node:path';
 import worker from '../../dist/server/index.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const schema = readFileSync(resolve(root, 'drizzle/0000_sturdy_bug.sql'), 'utf8')
+const schema = readdirSync(resolve(root, 'drizzle')).filter(f=>f.endsWith('.sql')).sort()
+  .map(f=>readFileSync(resolve(root,'drizzle',f),'utf8')).join('\n')
   .replaceAll('--> statement-breakpoint', '');
 
 function d1() {
@@ -73,6 +75,15 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
     assert.equal(signup.status, 200);
     assert.equal(signup.body.regionCode, '47730');
     csrf = signup.body.csrfToken;
+    assert.equal((await call('/api/hospitals', 'GET', null, false)).status,401);
+    const facility = (await call('/api/hospitals')).body[0];
+    assert.match(facility[2],/의성군/);
+    const snapshot = {key:'550e8400-e29b-41d4-a716-446655440000', origin:'출발',hospital:facility[1],
+      appointment:'2026-12-07T11:00',estimatedEnd:'2026-12-07T12:00',out:null,back:null};
+    assert.equal((await call('/api/journeys','POST',snapshot,true,false)).status,403);
+    for(let i=0;i<2;i++)assert.equal((await call('/api/journeys','POST',snapshot)).status,200);
+    assert.equal((await call('/api/journeys','POST',{...snapshot,origin:'변경'})).status,409);
+    assert.equal((await call('/api/journeys')).body.length,1);
     const stops = (await call('/api/stops')).body;
     assert.equal(stops.length, 3);
     const origin = stops.find(stop => stop.name.includes('사천')).id;
@@ -97,6 +108,8 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
       {username: 'other_user', password: 'TestPass123!', regionCode: '11110'});
     assert.equal(second.status, 200);
     csrf = second.body.csrfToken;
+    assert.deepEqual((await call('/api/journeys')).body,[]);
+    assert.ok((await call('/api/hospitals')).body.some(row=>row[1]==='서울대학교병원'));
     assert.equal((await call('/api/stops')).body.length, 0);
     assert.equal((await call('/api/plans')).body.length, 0);
     assert.equal((await call('/api/plans/' + first.body.id)).status, 404);
@@ -133,4 +146,19 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
     Object.defineProperty(globalThis, 'crypto', originalCrypto);
     DB.close();
   }
+});
+
+test('outbound ranks latest departure before check-in; return ranks earliest arrival home', () => {
+  const day='2026-12-07';
+  const stamp=t=>day+'T'+t+':00+09:00';
+  function trip(start,end,name,cancelled=false) {
+    const startTime=stamp(start),endTime=stamp(end);
+    return {startTime,endTime,legs:[{mode:'BUS',routeShortName:name,cancelled,startTime,endTime,from:{name:'A'},to:{name:'B'}}]};
+  }
+  const data={itineraries:[trip('09:50','10:18','12'),trip('10:00','10:40','53'),trip('10:01','10:48','80'),trip('10:10','10:30','22',true)]};
+  assert.equal(choose(data,Date.parse(stamp('10:45')),false,day).legs[0].route,'53');
+  assert.equal(choose(data,Date.parse(stamp('09:50')),true,day).legs[0].route,'12');
+  assert.equal(choose(data,Date.parse(stamp('23:00')),true,day),null);
+  assert.equal(inRegion({country:'KR',areas:[{name:'서울특별시'},{name:'서초구'}]},
+    {province:'서울특별시',district:'종로구'}),false);
 });

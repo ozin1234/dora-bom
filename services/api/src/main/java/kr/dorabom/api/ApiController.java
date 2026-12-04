@@ -53,6 +53,17 @@ class ApiController {
         return Map.of("status", "logged_out");
     }
 
+    @GetMapping(value = "/hospitals", produces = "application/json")
+    String hospitals(HttpServletRequest request) throws IOException {
+        String code = accounts.regionCode(accounts.accountId(request));
+        try (InputStream raw = getClass().getResourceAsStream("/reference/hospitals/" + code + ".json.gz")) {
+            if (raw == null) return "[]";
+            try (var gzip = new java.util.zip.GZIPInputStream(raw)) {
+                return new String(gzip.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+    }
+
     @GetMapping("/stops")
     List<Map<String, Object>> stops(HttpServletRequest request) {
         long id = accounts.accountId(request);

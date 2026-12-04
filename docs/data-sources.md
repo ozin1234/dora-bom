@@ -1,5 +1,12 @@
 # 데이터 출처와 범위
 
+## 전국 병원과 경로
+
+가입 지역에 대응하는 [건강보험심사평가원 전국 병의원 현황](https://opendata.hira.or.kr/op/opc/selectOpenData.do?sno=11925)의 2026년 6월 좌표 자료를 사용합니다. 공개된 [변환본의 고정 버전](https://github.com/shynewsky/hospital-map-kr/tree/c18d5709bc5189139a5ab085046e668c502be3eb)에서 이름·주소·좌표를 추출합니다. 재생성 명령은 `python scripts/import-hospitals.py`입니다. 44,603개 시설이 269개 지역에 매핑되며 상위 시와 하위 구에 중복 포함될 수 있습니다. 인천 개편 후 소속을 확인하지 못한 6건은 제외했습니다.
+
+대중교통과 도보는 [Transitous](https://transitous.org/sources/)의 [한국 피드](https://github.com/public-transport/transitous/blob/main/feeds/kr.json) 및 [OpenStreetMap](https://www.openstreetmap.org/copyright) 기반입니다. 편도당 6개 시간표 후보를 요청하고 접수·진료 조건을 적용합니다. 결과는 조회 시점의 시간표로 계산합니다. 지도·시간표 또는 좌표가 없으면 조회가 제한됩니다. 이전 삼척 70번 정류장과 현재 삼척의료원의 주소는 다릅니다. 전국 경로는 심평원 주소인 오십천로 473의 병원 좌표를 사용합니다.
+
+
 ## 지역 목록
 
 2026-11-30에 [행정표준코드관리시스템 법정동코드 전체자료](https://www.code.go.kr/stdcode/regCodeL.do)를 내려받아 현존하는 시·군·구 269개 항목을 추출했습니다. 행정구역 개편 시 갱신이 필요합니다. 이 목록은 가입 지역 선택용이며, 버스 데이터가 전국에 준비되었다는 의미가 아닙니다.

@@ -58,7 +58,11 @@ if (samcheokGuide.regionCode !== '51230' || samcheokGuide.routes.length !== 2 ||
 }
 const guides = {[samcheokGuide.regionCode]: samcheokGuide};
 
+const hospitals = Object.fromEntries(regions.map(({code}) => [code,
+  readFileSync(resolve(root, 'reference/hospitals', code + '.json.gz')).toString('base64')]));
 const assets = {
+  '/journey.js': {body: read('apps/web/journey.js'), type: 'text/javascript; charset=utf-8'},
+  '/journey-core.mjs': {body: read('apps/web/journey-core.mjs'), type: 'text/javascript; charset=utf-8'},
   '/': {body: read('apps/web/index.html'), type: 'text/html; charset=utf-8'},
   '/index.html': {body: read('apps/web/index.html'), type: 'text/html; charset=utf-8'},
   '/app.js': {body: read('apps/web/app.js'), type: 'text/javascript; charset=utf-8'},
@@ -70,7 +74,7 @@ rmSync(dest, {recursive: true, force: true});
 mkdirSync(resolve(dest, 'server'), {recursive: true});
 mkdirSync(resolve(dest, '.openai'), {recursive: true});
 const source = read('services/worker/index.mjs');
-const output = 'const DATA = ' + JSON.stringify({regions, stops, trips, guides, assets}) + ';\n'
+const output = 'const DATA = ' + JSON.stringify({regions, stops, trips, guides, assets, hospitals}) + ';\n'
   + source + '\nexport default createWorker(DATA);\n';
 writeFileSync(resolve(dest, 'server/index.js'), output);
 copyFileSync(resolve(root, '.openai/hosting.json'), resolve(dest, '.openai/hosting.json'));

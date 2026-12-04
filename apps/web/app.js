@@ -1,3 +1,4 @@
+import {openJourney, closeJourney} from './journey.js';
 const $ = id => document.getElementById(id);
 let regions = [];
 let profile = null;
@@ -94,9 +95,12 @@ async function showPlanner() {
   $('authSection').hidden = true;
   $('plannerSection').hidden = false;
   $('regionTitle').textContent = `${profile.province} ${profile.district}`;
+  await openJourney(profile, api);
+  $('legacy').hidden = !['51230', '47730'].includes(profile.regionCode);
+  if ($('legacy').hidden) return;
   const stops = await api('/stops');
   $('noData').hidden = stops.length > 0;
-  $('plannerFormWrap').hidden = stops.length === 0;
+  $('plannerFormWrap').hidden = profile.regionCode !== '47730' || stops.length === 0;
   $('historySection').hidden = stops.length === 0;
   if (stops.length === 0) await showRegionGuide();
   $('origin').replaceChildren(...stops.map(s => option(s.id, s.name)));
@@ -226,7 +230,7 @@ async function startup() {
   });
   for (const field of ['origin', 'target', 'appointment', 'visitMinutes', 'walkMinutes']) $(field).addEventListener('change', () => { pendingKey = null; });
   $('refreshHistory').addEventListener('click', () => loadHistory().catch(e => notice(e.message)));
-  $('logout').addEventListener('click', async () => { try { await api('/auth/logout', {method: 'POST'}); profile = null; $('plannerSection').hidden = true; $('authSection').hidden = false; $('result').hidden = true; notice(''); } catch(e) { notice(e.message); } });
+  $('logout').addEventListener('click', async () => { try { await api('/auth/logout', {method: 'POST'}); closeJourney(); profile = null; $('plannerSection').hidden = true; $('authSection').hidden = false; $('result').hidden = true; notice(''); } catch(e) { notice(e.message); } });
   try {
     regions = await api('/regions'); fillProvinces();
     try { profile = await api('/auth/me'); await showPlanner(); } catch (e) { if (e.status !== 401) notice(e.message); }
