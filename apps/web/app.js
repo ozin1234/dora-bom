@@ -1,4 +1,4 @@
-import {openJourney, closeJourney} from './journey.js';
+import {openJourney, closeJourney} from './journey.js?v=7';
 const $ = id => document.getElementById(id);
 let regions = [];
 let profile = null;
@@ -19,6 +19,8 @@ async function api(path, options = {}) {
 function notice(message) {
   $('notice').textContent = message;
   $('notice').hidden = !message;
+  clearTimeout(notice.timer);
+  if(message) notice.timer=setTimeout(()=>{$('notice').hidden=true;},6500);
 }
 
 function setBusy(button, busy, normal) {
@@ -35,8 +37,10 @@ function option(value, label) {
 
 function setMode(next) {
   mode = next;
-  $('signupTab').classList.toggle('active', next === 'signup');
-  $('loginTab').classList.toggle('active', next === 'login');
+  $('signupTab').setAttribute('aria-pressed', next === 'signup');
+  $('loginTab').setAttribute('aria-pressed', next === 'login');
+  $('authTitle').textContent = next === 'signup' ? '내 지역에서 시작해요' : '다시 만나 반가워요';
+  hidePassword();
   $('regionFields').hidden = next !== 'signup';
   $('province').required = next === 'signup';
   $('district').required = next === 'signup';
@@ -47,7 +51,7 @@ function setMode(next) {
 
 function fillProvinces() {
   const names = [...new Set(regions.map(r => r.province))];
-  $('province').replaceChildren(option('', '선택해 주세요'), ...names.map(n => option(n, n)));
+  $('province').replaceChildren(option('', '시·도 선택'), ...names.map(n => option(n, n)));
 }
 
 function fillDistricts() {
@@ -95,14 +99,26 @@ async function showPlanner() {
   $('authSection').hidden = true;
   $('plannerSection').hidden = false;
   $('regionTitle').textContent = `${profile.province} ${profile.district}`;
-  await openJourney(profile, api);
-  $('legacy').hidden = !['51230', '47730'].includes(profile.regionCode);
-  if ($('legacy').hidden) return;
+  $('navigation').hidden = $('logout').hidden = false;
+  $('oldTab').hidden = $('noData').hidden = $('plannerFormWrap').hidden = $('historySection').hidden = true;
+  $('authForm').reset();
+  pendingKey = null;
+  hidePassword();
+  fillDistricts();
+  showPage('searchPage');
+  const current = profile;
+  await openJourney(profile, api, showPage);
+  if (profile !== current || !['51230','47730'].includes(profile.regionCode)) return;
   const stops = await api('/stops');
-  $('noData').hidden = stops.length > 0;
+  if (profile !== current) return;
+  const isSamcheok = profile.regionCode === '51230';
+  $('noData').hidden = !isSamcheok && stops.length > 0;
+  $('allRoutes').hidden = !isSamcheok;
   $('plannerFormWrap').hidden = profile.regionCode !== '47730' || stops.length === 0;
   $('historySection').hidden = stops.length === 0;
-  if (stops.length === 0) await showRegionGuide();
+  if (!$('noData').hidden) await showRegionGuide();
+  if (profile !== current) return;
+  $('oldTab').hidden = false;
   $('origin').replaceChildren(...stops.map(s => option(s.id, s.name)));
   $('target').replaceChildren(...stops.map(s => option(s.id, s.name)));
   $('plannerScope').textContent = profile.regionCode === '51230' ?
@@ -198,20 +214,50 @@ async function loadHistory() {
   }
 }
 
+function hidePassword() {
+  $('password').type = 'password';
+  $('reveal').setAttribute('aria-pressed','false');
+}
+
+function showPage(id) {
+  for (const button of document.querySelectorAll('[data-page]')) {
+    const active = id === button.dataset.page;
+    $(button.dataset.page).hidden = !active;
+    if (active) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  $('journeyResult').hidden = true;
+  $('plannerTitle').textContent = {searchPage:'어느 병원에 가시나요?', savedPage:'저장한 일정', legacy:'정류장 시간표'}[id];
+  window.scrollTo(0,0);
+}
+
 async function startup() {
+  $('help').onclick = () => $('guide').showModal();
+  for (const button of document.querySelectorAll('[data-close]')) {
+    button.onclick = () => button.closest('dialog').close();
+  }
+  $('reveal').onclick = () => {
+    const visible = $('password').type === 'password';
+    $('password').type = visible ? 'text' : 'password';
+    $('reveal').setAttribute('aria-pressed',visible);
+  };
+  for (const button of document.querySelectorAll('[data-page]')) {
+    button.onclick = () => showPage(button.dataset.page);
+  }
   $('signupTab').addEventListener('click', () => setMode('signup'));
   $('loginTab').addEventListener('click', () => setMode('login'));
   $('province').addEventListener('change', fillDistricts);
   $('authForm').addEventListener('submit', async event => {
     event.preventDefault(); notice('');
     const button = $('authSubmit'); const normal = button.textContent; setBusy(button, true, normal);
+    $('signupTab').disabled = $('loginTab').disabled = true;
     try {
       const input = {username: $('username').value.trim(), password: $('password').value};
       if (mode === 'signup') input.regionCode = $('district').value;
       profile = await api(`/auth/${mode}`, {method: 'POST', body: JSON.stringify(input)});
       await showPlanner();
     } catch (e) { notice(e.message); }
-    finally { setBusy(button, false, normal); }
+    finally { $('signupTab').disabled = $('loginTab').disabled = false; setBusy(button, false, normal); }
   });
   $('planForm').addEventListener('submit', async event => {
     event.preventDefault(); notice('');
@@ -230,7 +276,7 @@ async function startup() {
   });
   for (const field of ['origin', 'target', 'appointment', 'visitMinutes', 'walkMinutes']) $(field).addEventListener('change', () => { pendingKey = null; });
   $('refreshHistory').addEventListener('click', () => loadHistory().catch(e => notice(e.message)));
-  $('logout').addEventListener('click', async () => { try { await api('/auth/logout', {method: 'POST'}); closeJourney(); profile = null; $('plannerSection').hidden = true; $('authSection').hidden = false; $('result').hidden = true; notice(''); } catch(e) { notice(e.message); } });
+  $('logout').addEventListener('click', async () => { try { await api('/auth/logout', {method: 'POST'}); closeJourney(); profile = null; $('navigation').hidden = $('logout').hidden = true; setMode('login'); $('plannerSection').hidden = true; $('authSection').hidden = false; $('result').hidden = true; notice(''); } catch(e) { notice(e.message); } });
   try {
     regions = await api('/regions'); fillProvinces();
     try { profile = await api('/auth/me'); await showPlanner(); } catch (e) { if (e.status !== 401) notice(e.message); }

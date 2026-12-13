@@ -62,6 +62,9 @@ const hospitals = Object.fromEntries(regions.map(({code}) => [code,
   readFileSync(resolve(root, 'reference/hospitals', code + '.json.gz')).toString('base64')]));
 const ranking = read('apps/web/ranking.mjs');
 const assets = {
+  '/town.svg': {body: read('apps/web/town.svg'), type: 'image/svg+xml'},
+  '/dora.woff2': {body: readFileSync(resolve(root,'apps/web/dora.woff2')).toString('base64'), type: 'font/woff2', binary:true},
+  '/font-license.txt': {body: read('apps/web/font-license.txt'), type:'text/plain; charset=utf-8'},
   '/ranking.mjs': {body: ranking, type:'text/javascript; charset=utf-8'},
   '/journey.js': {body: read('apps/web/journey.js'), type: 'text/javascript; charset=utf-8'},
   '/journey-core.mjs': {body: read('apps/web/journey-core.mjs'), type: 'text/javascript; charset=utf-8'},

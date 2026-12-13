@@ -156,7 +156,8 @@ export function createWorker({regions, stops, trips, guides = {}, assets, hospit
       const url = new URL(request.url);
       if (request.method === 'GET' && assets[url.pathname]) {
         const asset = assets[url.pathname];
-        return new Response(asset.body, {headers: {'Content-Type': asset.type, 'Cache-Control': 'no-cache',
+        const bytes = asset.binary ? Uint8Array.from(atob(asset.body), c => c.charCodeAt(0)) : asset.body;
+        return new Response(bytes, {headers: {'Content-Type': asset.type, 'Cache-Control': 'no-cache',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'self'; connect-src 'self' https://api.transitous.org; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"}});
       }
