@@ -36,7 +36,7 @@ if (process.platform === 'win32') {
   }
 }
 if (command === 'check') {
-  for (const file of ['app.js','journey.js','journey-core.mjs']) run(process.execPath, ['--check','apps/web/'+file]);
+  for (const file of ['app.js','journey.js','journey-core.mjs','ranking.mjs']) run(process.execPath, ['--check','apps/web/'+file]);
   run(process.execPath, ['--check', 'services/worker/index.mjs']);
   run(process.execPath, ['--check', 'scripts/build-sites.mjs']);
   run(wrapper, ['-q', 'validate'], apiDir);

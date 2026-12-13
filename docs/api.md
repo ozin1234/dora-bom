@@ -2,6 +2,8 @@
 
 ## 지역 병원 왕복 경로
 
+인증과 CSRF 검사를 거친 `POST /api/journeys/recommend`가 `appointment, visit, buffer, outbound[], returning[]`을 받습니다. 한국 시각은 YYYY-MM-DDTHH:mm, 진료 시간은 10~480분, 접수 여유는 0~120분입니다. 후보마다 start, end, transfers, legs를 보냅니다. 한 방향당 최대 32개, 후보당 최대 64개 구간입니다. 응답의 out과 back은 각각 경로 또는 null입니다. estimatedEnd는 진료 종료 예상 시각, earlyMinutes는 도착부터 예약까지, waitMinutes는 진료 종료부터 귀가 출발까지의 분입니다. 저장 시 서버에서 시간 조건을 재검사합니다.
+
 인증된 `GET /api/hospitals`는 가입 지역의 병원을 `[id, name, address, latitude, longitude]` 목록으로 반환합니다. 브라우저가 Transitous v1 geocode로 출발지를 찾고 plan을 두 번 호출합니다. 한국 시간으로 예약에서 접수 여유를 뺀 도착 마감과, 예약에 진료 시간을 더한 귀가 출발 하한을 각각 적용합니다. `POST /api/journeys`는 CSRF 토큰과 요청 UUID, 장소명, 예약·예상 종료, 두 방향의 구간 스냅샷을 받아 저장합니다. 같은 계정·키·내용 재전송은 성공, 다른 내용은 409입니다. `GET /api/journeys`는 자기 계정의 최근 10건을 반환합니다.
 
 
