@@ -65,7 +65,14 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
   try {
     const homepage = await worker.fetch(new Request('http://localhost/'), {DB});
     assert.equal(homepage.status, 200);
-    assert.match(await homepage.text(), /병원에 갔다가/);
+    const html = await homepage.text();
+    assert.match(html, /병원 가는 길도/);
+    assert.match(html, /id="journeyForm"/);
+    for (const path of ['town.svg', 'dora.woff2','font-license.txt']) {
+      const file = await worker.fetch(new Request('http://localhost/' + path), {DB});
+      assert.equal(file.status,200);
+      assert.deepEqual(Buffer.from(await file.arrayBuffer()),readFileSync(resolve(root,'apps/web',path)));
+    }
     assert.deepEqual((await call('/api/health')).body, {status: 'ok'});
     const regions = await call('/api/regions');
     assert.equal(regions.body.length, 269);
