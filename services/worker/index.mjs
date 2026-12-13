@@ -53,9 +53,9 @@ function sessionCookie(request, token, maxAge) {
   return 'dorabom_session=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + secure;
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 8192) {
   const raw = await request.text();
-  if (raw.length > 8192) throw new ApiError(413, 'TOO_LARGE', '입력 크기를 줄여 주세요.');
+  if (raw.length > limit) throw new ApiError(413, 'TOO_LARGE', '입력 크기를 줄여 주세요.');
   try { return JSON.parse(raw); }
   catch { throw new ApiError(400, 'INVALID_JSON', '입력 형식을 확인해 주세요.'); }
 }
@@ -213,6 +213,12 @@ export function createWorker({regions, stops, trips, guides = {}, assets, hospit
           const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
           return new Response(body, {headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'}});
         }
+        if (url.pathname === '/api/journeys/recommend' && request.method === 'POST') {
+          requireCsrf(request, session);
+          const input = await readBody(request, 256000);
+          try { return json(recommend(input)); }
+          catch { throw new ApiError(400, 'INVALID_INPUT', '예약 조건과 이동 구간을 확인해 주세요.'); }
+        }
         if (url.pathname === '/api/journeys' && request.method === 'GET') {
           const {results} = await db.prepare('SELECT payload FROM journeys WHERE account_id=? ORDER BY id DESC LIMIT 10').bind(session.account_id).all();
           return json(results.map(row=>JSON.parse(row.payload)));
@@ -230,6 +236,14 @@ export function createWorker({regions, stops, trips, guides = {}, assets, hospit
                   ['start','end','from','to','mode'].every(field=>typeof leg[field]==='string'))))) {
             throw new ApiError(400,'INVALID_INPUT','경로를 다시 조회하세요.');
           }
+          try {
+            const result = recommend({appointment:value.appointment, visit:value.visit, buffer:value.buffer,
+              outbound:value.out ? [value.out] : [], returning:value.back ? [value.back] : []});
+            if ((!result.out && !result.back) || Boolean(result.out) !== Boolean(value.out) ||
+                Boolean(result.back) !== Boolean(value.back) || result.estimatedEnd !== value.estimatedEnd) {
+              throw new Error('Invalid recommendation');
+            }
+          } catch { throw new ApiError(400,'INVALID_INPUT','예약 조건과 이동 구간을 확인해 주세요.'); }
           await db.prepare('INSERT INTO journeys(account_id,request_key,payload) VALUES(?,?,?) ON CONFLICT(account_id,request_key) DO NOTHING')
             .bind(session.account_id,value.key,raw).run();
           const saved=await db.prepare('SELECT payload FROM journeys WHERE account_id=? AND request_key=?').bind(session.account_id,value.key).first();

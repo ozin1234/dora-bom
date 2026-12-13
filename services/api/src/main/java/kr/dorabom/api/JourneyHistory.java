@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -14,20 +14,26 @@ import tools.jackson.databind.ObjectMapper;
 @RequestMapping("/api/journeys")
 class JourneyHistory {
     private final AccountService accounts;
-    private final JdbcTemplate db;
+    private final JourneyRepository repository;
+    private final JourneyService service;
     private final ObjectMapper mapper;
 
-    JourneyHistory(AccountService accounts, JdbcTemplate db, ObjectMapper mapper) {
+    JourneyHistory(AccountService accounts, JourneyRepository repository, JourneyService service, ObjectMapper mapper) {
         this.accounts = accounts;
-        this.db = db;
+        this.repository = repository;
+        this.service = service;
         this.mapper = mapper;
     }
 
-    @GetMapping(produces = "application/json")
-    String history(HttpServletRequest request) {
-        List<String> rows = db.queryForList("SELECT payload FROM journeys WHERE account_id=? ORDER BY id DESC LIMIT 10",
-                String.class, accounts.accountId(request));
-        return "[" + String.join(",", rows) + "]";
+    @GetMapping
+    List<ObjectNode> history(HttpServletRequest request) {
+        return repository.recent(accounts.accountId(request));
+    }
+
+    @PostMapping("/recommend")
+    JourneyService.Result recommend(HttpServletRequest request, @RequestBody JourneyService.Request input) {
+        accounts.verifyCsrf(request);
+        return service.recommend(input);
     }
 
     @PostMapping
@@ -43,25 +49,13 @@ class JourneyHistory {
         for (String field : List.of("origin", "hospital", "appointment", "estimatedEnd")) {
             if (!plan.path(field).isString() || plan.get(field).asString().length() > 180) throw invalid();
         }
-        for (String field : List.of("out", "back")) {
-            JsonNode trip = plan.get(field);
-            if (trip == null) throw invalid();
-            if (trip.isNull()) continue;
-            JsonNode legs = trip.path("legs");
-            if (!trip.path("start").isString() || !trip.path("end").isString() ||
-                    !legs.isArray() || legs.isEmpty() || legs.size() > 64) throw invalid();
-            for (JsonNode leg : legs) {
-                for (String name : List.of("start", "end", "from", "to", "mode")) {
-                    if (!leg.path(name).isString()) throw invalid();
-                }
-            }
-        }
+        ObjectNode normalized = service.validateSnapshot((ObjectNode) plan, mapper);
         try {
-            db.update("INSERT INTO journeys(account_id,request_key,payload) VALUES(?,?,?)", account, key, raw);
+            repository.insert(account, key, normalized);
         } catch (DuplicateKeyException retry) {
-            String stored = db.queryForObject("SELECT payload FROM journeys WHERE account_id=? AND request_key=?",
-                    String.class, account, key);
-            if (!raw.equals(stored)) throw new ApiFailure(HttpStatus.CONFLICT, "KEY_CONFLICT", "다시 조회한 뒤 저장해 주세요.");
+            if (!repository.byKey(account, key).equals(mapper.readTree(mapper.writeValueAsString(normalized)))) {
+                throw new ApiFailure(HttpStatus.CONFLICT, "KEY_CONFLICT", "다시 조회한 뒤 저장해 주세요.");
+            }
         }
         return Map.of("saved", true);
     }

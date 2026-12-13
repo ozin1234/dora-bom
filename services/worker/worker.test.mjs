@@ -79,7 +79,17 @@ test('Sites Worker keeps the full signup, plan, retry and access flow', async ()
     const facility = (await call('/api/hospitals')).body[0];
     assert.match(facility[2],/의성군/);
     const snapshot = {key:'550e8400-e29b-41d4-a716-446655440000', origin:'출발',hospital:facility[1],
-      appointment:'2026-12-07T11:00',estimatedEnd:'2026-12-07T12:00',out:null,back:null};
+      appointment:'2026-12-07T11:00', visit:60, buffer:15};
+    const start='2026-12-07T10:20', end='2026-12-07T10:45';
+    const out={start,end,transfers:0,legs:[{start,end,mode:'BUS',route:'43-1',from:'A',to:'B'}]};
+    const request={...snapshot,outbound:[out],returning:[]};
+    assert.equal((await call('/api/journeys/recommend','POST',request,true,false)).status,403);
+    const decision=await call('/api/journeys/recommend','POST',request);
+    assert.equal(decision.status,200);
+    assert.equal(decision.body.earlyMinutes,15);
+    assert.equal(decision.body.back,null);
+    Object.assign(snapshot, decision.body);
+    assert.equal((await call('/api/journeys','POST',{...snapshot,buffer:16})).status,400);
     assert.equal((await call('/api/journeys','POST',snapshot,true,false)).status,403);
     for(let i=0;i<2;i++)assert.equal((await call('/api/journeys','POST',snapshot)).status,200);
     assert.equal((await call('/api/journeys','POST',{...snapshot,origin:'변경'})).status,409);

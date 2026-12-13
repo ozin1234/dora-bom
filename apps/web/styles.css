@@ -6,3 +6,10 @@
 #journeyForm label{margin-top:14px}#journeyForm .field-row>div{min-width:0}#journeyForm input,#journeyForm select{max-width:100%;min-width:0}
 .lookup{margin:10px 0 0;border:1px solid #b4cdb8;border-radius:9px;background:#eff6ec;color:#295c40;padding:9px 14px;font:inherit;cursor:pointer}
 #journeyResult ol{padding-left:22px}#journeyResult li{padding:6px 0;line-height:1.6}#journeyResult h4{margin:14px 0 4px}#journeyResult ol small{display:block;color:#52695a}footer a{color:#3d6748}#legacy{margin-bottom:22px}#legacy summary{cursor:pointer;padding:12px 0}
+
+#areaExamples{padding:18px 0 8px}#areaExamples strong{display:block;font-size:14px}
+#areaExamples button{margin-right:8px;font-size:14px}#journeyResult .warning{font-size:15px!important;color:#84481a;line-height:1.6;margin:10px 0}
+#journeyResult .timing{color:#246040;margin:8px 0}#journeyResult ol{margin-top:8px}
+#journeyForm .hint,#journeyPanel .hint{font-size:14px;color:#566e5b}
+#journeyPanel label{font-size:15px}#journeyResult{overflow-wrap:anywhere}
+@media(max-width:600px){#areaExamples .lookup{width:100%;text-align:left;margin-right:0}#journeyResult{padding:18px 15px}#journeyResult h4{line-height:1.6}}

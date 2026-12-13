@@ -60,7 +60,9 @@ const guides = {[samcheokGuide.regionCode]: samcheokGuide};
 
 const hospitals = Object.fromEntries(regions.map(({code}) => [code,
   readFileSync(resolve(root, 'reference/hospitals', code + '.json.gz')).toString('base64')]));
+const ranking = read('apps/web/ranking.mjs');
 const assets = {
+  '/ranking.mjs': {body: ranking, type:'text/javascript; charset=utf-8'},
   '/journey.js': {body: read('apps/web/journey.js'), type: 'text/javascript; charset=utf-8'},
   '/journey-core.mjs': {body: read('apps/web/journey-core.mjs'), type: 'text/javascript; charset=utf-8'},
   '/': {body: read('apps/web/index.html'), type: 'text/html; charset=utf-8'},
@@ -75,7 +77,7 @@ mkdirSync(resolve(dest, 'server'), {recursive: true});
 mkdirSync(resolve(dest, '.openai'), {recursive: true});
 const source = read('services/worker/index.mjs');
 const output = 'const DATA = ' + JSON.stringify({regions, stops, trips, guides, assets, hospitals}) + ';\n'
-  + source + '\nexport default createWorker(DATA);\n';
+  + ranking + '\n' + source + '\nexport default createWorker(DATA);\n';
 writeFileSync(resolve(dest, 'server/index.js'), output);
 copyFileSync(resolve(root, '.openai/hosting.json'), resolve(dest, '.openai/hosting.json'));
 console.log('Sites Worker built:', regions.length, 'regions,', trips.length, 'trips,', Object.keys(guides).length, 'regional guide');

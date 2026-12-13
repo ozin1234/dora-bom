@@ -7,6 +7,33 @@ let scope;
 const shortTime = (stamp, day) => String(stamp).startsWith(day) ? stamp.slice(11) : String(stamp).replace('T',' ');
 const placeName = (name, start, end) => ({START:start, END:end})[name] || name;
 
+// Weekday route numbers published by Samcheok BIS on 2026-12-13.
+const samcheokRoutes = new Set(('13-3 13-4 13-6 13-7 21-1 21-3 30-1 30-2 30-3 33 40 41 43 43-1 43-2 ' +
+  '45-1 45-2 45-3 45-4 50-1 50-2 50-3 50-4 50-5 51 60 70-1 80 100 101 102 103 104 105 106 107 108 ' +
+  '110 111 112 151 201 202 203 210 211 220 221 230 240 242 300 301 302 303 304 305 306 307 310 311 312 ' +
+  '313 314 315 322 400 401 402 403 404 405').split(' '));
+
+function samcheokNotice(plan, box) {
+  const routes = [plan.out,plan.back].flatMap(trip => trip?.legs || [])
+    .filter(leg => leg.mode !== 'WALK').map(leg => leg.route?.match(/^(\d+(?:-\d+)?)(?:\(|$)/)?.[1]);
+  if (!routes.length) return;
+  const unknown = [...new Set(routes.filter(number => number && !samcheokRoutes.has(number)))];
+  const hint = el('p', unknown.length
+    ? '교통 API의 ' + unknown.join(', ') + '번은 삼척시 평일 배차표(12월 13일 확인)에 같은 번호가 없습니다. 이용 전 실제 노선과 시간을 확인하세요. '
+    : '운행일·승차 시각은 삼척시 배차표와 공지를 확인하세요. ');
+  hint.className = 'warning source';
+  const link = el('a','삼척시 버스정보시스템');
+  link.href = 'https://samcheokbis.busrang.com/bis/schedule';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  hint.append(link);
+  box.append(hint);
+}
+
+function duration(value) {
+  return value < 60 ? value+'분' : Math.floor(value/60)+'시간 '+value%60+'분';
+}
+
 function render(plan, save) {
   const box = $('journeyResult');
   box.hidden = false;
@@ -14,6 +41,7 @@ function render(plan, save) {
   const time = value => shortTime(value, day);
   box.replaceChildren(el('h3', plan.origin + ' ↔ ' + plan.hospital),
     el('p', day + ' 예약 ' + time(plan.appointment) + ' · 접수 여유 ' + plan.buffer + '분 · 진료 종료 예상 ' + time(plan.estimatedEnd)));
+  if (plan.regionCode === '51230') samcheokNotice(plan, box);
   for (const [label, trip, start, end] of [['갈 때',plan.out,plan.origin,plan.hospital], ['올 때',plan.back,plan.hospital,plan.origin]]) {
     box.append(el('h4', label + ' · ' + start + ' → ' + end));
     if (!trip) {
@@ -22,11 +50,17 @@ function render(plan, save) {
       continue;
     }
     box.append(el('strong', time(trip.start) + ' 출발 → ' + time(trip.end) + ' 도착 · 환승 ' + trip.transfers + '회'));
+    const gap = label === '갈 때' ? plan.earlyMinutes : plan.waitMinutes;
+    if (Number.isInteger(gap)) {
+      const note = el('p', label === '갈 때' ? '병원 도착 후 예약까지 '+duration(gap) : '예상 진료 종료 후 출발까지 '+duration(gap));
+      note.className = gap >= 60 ? 'warning' : 'timing';
+      box.append(note);
+    }
     const list = el('ol','');
     for (const leg of trip.legs) {
       const walk = leg.mode === 'WALK';
       const item = el('li', time(leg.start) + '–' + time(leg.end) + '  ' + (walk ? '도보' : leg.route || '대중교통') +
-        (!walk && leg.headsign ? ' (' + leg.headsign + ' 방면)' : ''));
+        (!walk && plan.regionCode !== '51230' && leg.headsign ? ' (' + leg.headsign + ' 방면)' : ''));
       item.append(el('small', placeName(leg.from,start,end) + (walk ? ' → ' : ' 승차 → ') + placeName(leg.to,start,end) + (walk ? '' : ' 하차')));
       list.append(item);
     }
@@ -63,7 +97,7 @@ export async function openJourney(region, api) {
   let origins = [], catalog = [], revision = 0, searching = 0, planning = 0;
   const from = $('fromChoice'), to = $('hospitalChoice');
   from.replaceChildren(opt('출발지를 검색해 주세요'));
-  $('originQuery').placeholder = region.regionCode === '51230' ? '예: 도계버스터미널' : '정류장·역·장소 이름';
+  $('originQuery').placeholder = region.regionCode === '51230' ? '예: 강원대학교도계캠퍼스' : '정류장·역·장소 이름';
   $('originStatus').textContent = region.district + ' 안에서 출발할 곳을 검색하세요.';
   $('journeyStatus').textContent='';
   $('journeyAt').value=localStamp(Date.now()+86400000).slice(0,10)+'T11:00';
@@ -108,6 +142,28 @@ export async function openJourney(region, api) {
       from.replaceChildren(opt('다시 검색해 주세요')); $('originStatus').textContent=error.message+' · 출발지 찾기를 눌러 다시 시도하세요.';
     }
   }
+  const examples = $('areaExamples');
+  examples.replaceChildren();
+  examples.hidden = region.regionCode !== '51230';
+  if (!examples.hidden) {
+    examples.append(el('strong','삼척에서 바로 찾아보기'));
+    for (const [place,facility] of [['강원대학교도계캠퍼스','고려의원'],['근덕면사무소','삼척시보건소'],['삼척해수욕장','선한이웃병원']]) {
+      const button = el('button', place+' ↔ '+facility);
+      button.type = 'button';
+      button.className = 'lookup';
+      button.onclick = () => {
+        const target = catalog.find(p=>p.name===facility);
+        if (!target) { $('journeyStatus').textContent='병원 목록을 확인한 뒤 다시 시도하세요.'; return; }
+        $('hospitalQuery').value=facility;
+        filterHospitals();
+        to.value=target.id;
+        $('hospitalAddress').textContent=target.address;
+        $('originQuery').value=place;
+        search();
+      };
+      examples.append(button);
+    }
+  }
   on('findOrigin','click',search);
   on('originQuery','keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
   async function history() {
@@ -118,7 +174,7 @@ export async function openJourney(region, api) {
     if(!plans.length)list.append(el('p','아직 저장한 병원 일정이 없습니다.'));
     for(const plan of plans) {
       const b=el('button',plan.appointment.replace('T',' ')+' · '+plan.origin+' ↔ '+plan.hospital);
-      b.className='lookup'; b.onclick=()=>render(plan); list.append(b);
+      b.className='lookup'; b.onclick=()=>render({...plan,regionCode:region.regionCode}); list.append(b);
     }
   }
   on('journeyForm','submit',async event=>{
@@ -129,9 +185,10 @@ export async function openJourney(region, api) {
     $('journeyResult').hidden=true; $('findJourney').disabled=true;
     $('journeyStatus').textContent='예약 전 도착편과 진료 후 귀가편을 찾고 있어요…';
     try {
-      const plan=await planJourney(origin,hospital,$('journeyAt').value,Number($('visit').value),Number($('buffer').value),signal);
+      const plan=await planJourney(origin,hospital,$('journeyAt').value,Number($('visit').value),Number($('buffer').value),signal,api);
       if(signal.aborted || current!==revision || id!==planning)return;
       plan.key=crypto.randomUUID();
+      plan.regionCode=region.regionCode;
       $('journeyStatus').textContent='';
       render(plan, async()=>{await api('/journeys',{method:'POST',body:JSON.stringify(plan),signal}); await history();});
     } catch(error) {
