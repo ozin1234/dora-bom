@@ -2,6 +2,8 @@
 
 가입 지역에서 출발지와 병원을 고르면 진료 예약에 맞춘 왕복 경로를 찾습니다. 전국 269개 가입 지역에 건강보험심사평가원 병원 목록을 연결했습니다. 선택한 장소와 날짜의 대중교통·도보 후보는 Transitous가 제공합니다. 갈 때는 접수 기한 안에 도착하는 후보 중 가장 늦게 출발하는 편, 올 때는 예상 진료 종료 후 가장 빨리 귀가하는 편을 표시합니다.
 
+[삼척 과제 시연 및 평가표 대조](docs/overview.md) · [검증 기록](docs/verification.md)
+
 ## 새 노트북에서 시작하기 (Windows PowerShell)
 
 1. Git, [Node.js 24](https://nodejs.org/), [Eclipse Temurin JDK 21](https://adoptium.net/installation)을 설치합니다. `git --version`, `node --version`, `java -version`으로 확인합니다.
